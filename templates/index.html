@@ -1,0 +1,708 @@
+{% extends "base.html" %}
+
+{% block title %}Dashboard Articoli • PriceHunter{% endblock %}
+
+{% block content %}
+<div class="space-y-8">
+
+    <!-- Top Action Bar -->
+    <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <div>
+            <h1 class="text-2xl font-bold tracking-tight text-white flex items-center gap-2">
+                <span>Monitoraggio Prezzi Multi-Store</span>
+            </h1>
+            <p class="text-sm text-slate-400 mt-1">
+                Confronto automatico tra Amazon (.it, .fr, .es, .de), Boulanger e Dealabs con avvisi Telegram.
+            </p>
+        </div>
+        <div class="flex items-center space-x-3">
+            <button onclick="triggerScrapeAll()" class="inline-flex items-center px-4 py-2.5 rounded-xl text-sm font-medium bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 hover:border-slate-600 shadow-sm transition-all">
+                <i class="fa-solid fa-arrows-rotate mr-2 text-indigo-400"></i> Scansiona Tutti
+            </button>
+            <button onclick="openAddModal()" class="inline-flex items-center px-4 py-2.5 rounded-xl text-sm font-medium bg-indigo-600 hover:bg-indigo-500 text-white shadow-lg shadow-indigo-600/30 hover:shadow-indigo-500/50 transition-all">
+                <i class="fa-solid fa-plus mr-2"></i> Aggiungi Articolo
+            </button>
+        </div>
+    </div>
+
+    <!-- Quick Stats Cards -->
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        
+        <div class="glass-card rounded-2xl p-5">
+            <div class="flex items-center justify-between">
+                <div>
+                    <p class="text-xs font-medium text-slate-400 uppercase tracking-wider">Articoli Monitorati</p>
+                    <p class="text-2xl font-bold text-white mt-1">{{ items|length }}</p>
+                </div>
+                <div class="w-11 h-11 rounded-xl bg-indigo-500/10 border border-indigo-500/20 flex items-center justify-center text-indigo-400 text-lg">
+                    <i class="fa-solid fa-boxes-stacked"></i>
+                </div>
+            </div>
+        </div>
+
+        <div class="glass-card rounded-2xl p-5">
+            <div class="flex items-center justify-between">
+                <div>
+                    <p class="text-xs font-medium text-slate-400 uppercase tracking-wider">Offerte Sotto Soglia</p>
+                    <p class="text-2xl font-bold text-emerald-400 mt-1">
+                        {{ items | selectattr("best_price") | selectattr("target_price") | select("defined") | selectattr("status", "equalto", "alert_sent") | list | length }}
+                    </p>
+                </div>
+                <div class="w-11 h-11 rounded-xl bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-400 text-lg">
+                    <i class="fa-solid fa-fire text-amber-400"></i>
+                </div>
+            </div>
+        </div>
+
+        <div class="glass-card rounded-2xl p-5">
+            <div class="flex items-center justify-between">
+                <div>
+                    <p class="text-xs font-medium text-slate-400 uppercase tracking-wider">Stato Notifiche Telegram</p>
+                    <p class="text-sm font-semibold mt-2">
+                        {% if telegram_enabled %}
+                            <span class="text-emerald-400 flex items-center gap-1.5">
+                                <i class="fa-solid fa-circle-check"></i> Attivo e Connesso
+                            </span>
+                        {% else %}
+                            <a href="/settings" class="text-amber-400 hover:underline flex items-center gap-1.5">
+                                <i class="fa-solid fa-circle-exclamation"></i> Da Configurare
+                            </a>
+                        {% endif %}
+                    </p>
+                </div>
+                <div class="w-11 h-11 rounded-xl bg-sky-500/10 border border-sky-500/20 flex items-center justify-center text-sky-400 text-lg">
+                    <i class="fa-brands fa-telegram"></i>
+                </div>
+            </div>
+        </div>
+<!-- Card 3: Stores -->
+<div class="glass-card rounded-2xl p-5 relative group">
+    <div class="flex items-center justify-between">
+        <div>
+            <div class="flex items-center gap-2">
+                <p class="text-xs font-medium text-slate-400 uppercase tracking-wider">Store Scansionati</p>
+                <button type="button" onclick="openGlobalStoresModal()" class="text-[11px] text-indigo-400 hover:text-indigo-300 font-semibold flex items-center gap-1 transition-colors cursor-pointer" title="Modifica negozi abilitati a livello globale">
+                    <i class="fa-solid fa-pen-to-square"></i> Modifica
+                </button>
+            </div>
+            <p class="text-xs text-slate-300 mt-1.5 font-medium leading-relaxed" id="dashboard-stores-text">
+                {% set amz_active = [] %}
+                {% if 'amazon.it' in global_enabled_stores %}{% set _ = amz_active.append('IT') %}{% endif %}
+                {% if 'amazon.fr' in global_enabled_stores %}{% set _ = amz_active.append('FR') %}{% endif %}
+                {% if 'amazon.es' in global_enabled_stores %}{% set _ = amz_active.append('ES') %}{% endif %}
+                {% if 'amazon.de' in global_enabled_stores %}{% set _ = amz_active.append('DE') %}{% endif %}
+                Amazon {% if amz_active %}({{ amz_active|join('/') }}){% else %}<span class="text-slate-500 line-through">(disattivato)</span>{% endif %}<br>
+                <span class="{% if 'boulanger.com' in global_enabled_stores %}text-slate-200{% else %}text-slate-500 line-through opacity-40{% endif %}">Boulanger</span> • 
+                <span class="{% if 'dealabs.com' in global_enabled_stores %}text-slate-200{% else %}text-slate-500 line-through opacity-40{% endif %}">Dealabs</span>
+            </p>
+        </div>
+        <button type="button" onclick="openGlobalStoresModal()" class="w-11 h-11 rounded-xl bg-purple-500/10 hover:bg-purple-500/20 border border-purple-500/20 flex items-center justify-center text-purple-400 text-lg transition-all cursor-pointer" title="Modifica negozi scansionati">
+            <i class="fa-solid fa-store"></i>
+        </button>
+    </div>
+</div>
+
+    </div>
+
+    <!-- Items List / Cards -->
+    <div class="space-y-4">
+        {% if items %}
+            <div class="grid grid-cols-1 gap-4">
+                {% for item in items %}
+                <div class="glass-card rounded-2xl p-6 transition-all hover:border-slate-700/80 {% if item.best_price and item.target_price and item.best_price <= item.target_price %}pulse-subtle border-emerald-500/40{% endif %}">
+                    <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+                        
+                        <!-- Left: Item Info & Queries -->
+                        <div class="space-y-2 flex-1">
+                            <div class="flex items-center gap-3">
+                                <h3 class="text-lg font-bold text-white hover:text-indigo-400 transition-colors">
+                                    <a href="/item/{{ item.id }}">{{ item.query }}</a>
+                                </h3>
+                                {% if item.best_price and item.target_price and item.best_price <= item.target_price %}
+                                    <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+                                        <i class="fa-solid fa-fire mr-1 text-amber-400"></i> OFFERTA SOTTO SOGLIA
+                                    </span>
+                                {% elif item.status == 'scraping' %}
+                                    <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 animate-pulse">
+                                        <i class="fa-solid fa-circle-notch fa-spin mr-1.5 text-indigo-400"></i> Scansione in corso...
+                                    </span>
+                                {% elif item.status == 'not_found' %}
+                                    <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-rose-500/10 text-rose-400 border border-rose-500/20">
+                                        <i class="fa-solid fa-triangle-exclamation mr-1 text-[10px]"></i> Non trovato
+                                    </span>
+                                {% elif item.status == 'pending' %}
+                                    <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-slate-800 text-slate-400 border border-slate-700">
+                                        <i class="fa-solid fa-clock mr-1"></i> In attesa
+                                    </span>
+                                {% endif %}
+
+                                {% if item.allow_refurbished %}
+                                    <span class="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-medium bg-amber-500/15 text-amber-300 border border-amber-500/30" title="Accetta anche prodotti ricondizionati o usati">
+                                        <i class="fa-solid fa-recycle mr-1 text-[10px]"></i> Ricondizionato OK
+                                    </span>
+                                {% else %}
+                                    <span class="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-medium bg-slate-800 text-slate-400 border border-slate-700" title="Solo prodotti nuovi (ricondizionati scartati)">
+                                        <i class="fa-solid fa-certificate mr-1 text-[10px] text-indigo-400"></i> Solo Nuovo
+                                    </span>
+                                {% endif %}
+                            </div>
+
+                            {% if item.notes %}
+                                <p class="text-xs text-slate-400">{{ item.notes }}</p>
+                            {% endif %}
+
+                            <div class="flex flex-wrap items-center gap-4 text-xs text-slate-400 pt-1">
+                                <span><i class="fa-solid fa-bullseye text-indigo-400 mr-1"></i> Soglia Alert: <strong class="text-slate-200">{{ "%.2f"|format(item.target_price) }} €</strong></span>
+                                {% if item.last_scraped_at %}
+                                    <span><i class="fa-regular fa-clock text-slate-500 mr-1"></i> Ultima scansione: {{ item.last_scraped_at }}</span>
+                                {% endif %}
+                                {% if item.last_alert_at %}
+                                    <span class="text-emerald-400"><i class="fa-solid fa-bell mr-1"></i> Alert inviato: {{ item.last_alert_at }} ({{ "%.2f"|format(item.last_alert_price) }} €)</span>
+                                {% endif %}
+                            </div>
+                        </div>
+
+                        <!-- Center: Best Price Found Indicator -->
+                        <div class="flex items-center gap-4 bg-slate-800/60 p-4 rounded-xl border border-slate-700/50 min-w-[260px]">
+                            <div class="space-y-1 flex-1">
+                                <p class="text-xs text-slate-400 uppercase font-medium">Miglior Prezzo Trovato</p>
+                                {% if item.best_price %}
+                                    <div class="flex items-baseline gap-2">
+                                        <span class="text-2xl font-black {% if item.best_price <= item.target_price %}text-emerald-400{% else %}text-white{% endif %}">
+                                            {{ "%.2f"|format(item.best_price) }} €
+                                        </span>
+                                        <span class="px-2 py-0.5 rounded text-[11px] font-semibold bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">
+                                            {{ item.best_store }}
+                                        </span>
+                                    </div>
+                                    {% if item.best_price <= item.target_price %}
+                                        <p class="text-xs text-emerald-400 font-semibold flex items-center gap-1">
+                                            <i class="fa-solid fa-arrow-trend-down"></i> Risparmi {{ "%.2f"|format(item.target_price - item.best_price) }} € rispetto alla soglia!
+                                        </p>
+                                    {% else %}
+                                        <p class="text-xs text-slate-400">
+                                            +{{ "%.2f"|format(item.best_price - item.target_price) }} € sopra la tua soglia
+                                        </p>
+                                    {% endif %}
+                                {% elif item.status == 'scraping' %}
+                                    <div class="space-y-1">
+                                        <p class="text-xs text-indigo-300 font-semibold flex items-center gap-1.5 animate-pulse">
+                                            <i class="fa-solid fa-spinner fa-spin"></i> Scansione store in corso...
+                                        </p>
+                                        <p class="text-[11px] text-slate-400">Sto confrontando Amazon e Boulanger...</p>
+                                    </div>
+                                {% elif item.status == 'not_found' %}
+                                    <p class="text-sm text-rose-400/90 italic">Nessun prodotto valido trovato</p>
+                                {% else %}
+                                    <p class="text-sm text-slate-400 italic">Non ancora scansionato</p>
+                                {% endif %}
+                            </div>
+                            {% if item.best_url %}
+                                <a href="{{ item.best_url }}" target="_blank" rel="noopener noreferrer" class="p-2.5 rounded-lg bg-indigo-600/30 hover:bg-indigo-600 text-indigo-200 hover:text-white transition-colors" title="Apri offerta">
+                                    <i class="fa-solid fa-arrow-up-right-from-square"></i>
+                                </a>
+                            {% endif %}
+                        </div>
+
+                        <!-- Right: Action Buttons -->
+                        <div class="flex items-center space-x-2">
+                            {% if item.status == 'scraping' %}
+                                <button disabled class="inline-flex items-center px-3 py-2 rounded-xl text-xs font-semibold bg-indigo-600/10 text-indigo-400/60 border border-indigo-500/20 cursor-not-allowed">
+                                    <i class="fa-solid fa-circle-notch fa-spin mr-1.5"></i> In corso...
+                                </button>
+                            {% else %}
+                                <button onclick="scrapeItem({{ item.id }})" id="scrape-btn-{{ item.id }}" class="inline-flex items-center px-3 py-2 rounded-xl text-xs font-semibold bg-indigo-600/20 hover:bg-indigo-600/40 text-indigo-300 border border-indigo-500/30 transition-all">
+                                    <i class="fa-solid fa-magnifying-glass mr-1.5"></i> Scansiona
+                                </button>
+                            {% endif %}
+                            <a href="/item/{{ item.id }}" class="inline-flex items-center px-3 py-2 rounded-xl text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition-all">
+                                <i class="fa-solid fa-chart-simple mr-1.5"></i> Store
+                            </a>
+                            <button onclick="openEditModal({{ item.id }}, '{{ item.query|escape }}', {{ item.target_price }}, '{{ (item.notes or '')|escape }}', {{ item.allow_refurbished|default(0) }}, '{{ item.enabled_stores or '' }}')" class="p-2 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer" title="Modifica articolo e store">
+                                <i class="fa-solid fa-pen-to-square"></i>
+                            </button>
+                            <button onclick="deleteItem({{ item.id }}, '{{ item.query|escape }}')" class="p-2 rounded-xl text-slate-400 hover:text-rose-400 hover:bg-slate-800 transition-colors" title="Elimina">
+                                <i class="fa-solid fa-trash-can"></i>
+                            </button>
+                        </div>
+
+                    </div>
+                </div>
+                {% endfor %}
+            </div>
+        {% else %}
+            <!-- Empty State -->
+            <div class="glass-card rounded-3xl p-12 text-center max-w-lg mx-auto space-y-4">
+                <div class="w-16 h-16 rounded-2xl bg-indigo-500/10 border border-indigo-500/20 text-indigo-400 flex items-center justify-center mx-auto text-2xl">
+                    <i class="fa-solid fa-cart-arrow-down"></i>
+                </div>
+                <h3 class="text-lg font-bold text-white">Nessun articolo monitorato</h3>
+                <p class="text-sm text-slate-400">
+                    Aggiungi il tuo primo articolo per confrontare all'istante i prezzi tra Amazon (FR/IT/ES/DE), Boulanger e Dealabs, impostando la soglia di allerta Telegram.
+                </p>
+                <div class="pt-2">
+                    <button onclick="openAddModal()" class="inline-flex items-center px-5 py-2.5 rounded-xl text-sm font-semibold bg-indigo-600 hover:bg-indigo-500 text-white shadow-lg shadow-indigo-600/30 transition-all">
+                        <i class="fa-solid fa-plus mr-2"></i> Inserisci il primo articolo
+                    </button>
+                </div>
+            </div>
+        {% endif %}
+    </div>
+
+</div>
+
+<!-- Modal: Aggiungi Articolo -->
+<div id="addModal" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm hidden">
+    <div class="glass-card bg-slate-900 rounded-3xl max-w-md w-full p-6 shadow-2xl border border-slate-700/80 space-y-6">
+        <div class="flex items-center justify-between pb-3 border-b border-slate-800">
+            <h3 class="text-lg font-bold text-white flex items-center gap-2">
+                <i class="fa-solid fa-plus text-indigo-400"></i> Nuovo Articolo da Monitorare
+            </h3>
+            <button onclick="closeAddModal()" class="text-slate-400 hover:text-white">
+                <i class="fa-solid fa-xmark text-lg"></i>
+            </button>
+        </div>
+
+        <form id="addForm" onsubmit="submitAddItem(event)" class="space-y-4">
+            <div>
+                <label class="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1.5">Nome / Ricerca Articolo *</label>
+                <input type="text" id="addQuery" required placeholder="Es. AirPods Pro 2, PlayStation 5 Slim..." class="w-full px-4 py-2.5 rounded-xl bg-slate-800/80 border border-slate-700 text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 text-sm">
+                <p class="text-[11px] text-slate-500 mt-1">Verrà cercato su Amazon IT, FR, ES, DE e Boulanger.</p>
+            </div>
+
+            <div>
+                <label class="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1.5">Prezzo Soglia per Avviso Telegram (€) *</label>
+                <div class="relative">
+                    <input type="number" step="0.01" min="0.01" id="addTargetPrice" required placeholder="199.99" class="w-full px-4 py-2.5 rounded-xl bg-slate-800/80 border border-slate-700 text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 text-sm pl-8">
+                    <span class="absolute left-3 top-2.5 text-slate-400 font-bold">€</span>
+                </div>
+                <p class="text-[11px] text-slate-500 mt-1">Se uno store propone questo prezzo o inferiore, ricevi subito un messaggio Telegram.</p>
+            </div>
+
+            <div>
+                <label class="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1.5">Note (Opzionale)</label>
+                <input type="text" id="addNotes" placeholder="Es. Versione USB-C, Colore Bianco..." class="w-full px-4 py-2 rounded-xl bg-slate-800/80 border border-slate-700 text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500 text-sm">
+            </div>
+
+            <!-- Selezione Store per questo Articolo -->
+            <div>
+                <label class="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-2">Store da Monitorare per questo Articolo</label>
+                <div class="grid grid-cols-2 gap-2 bg-slate-800/40 p-3 rounded-xl border border-slate-700/50">
+                    {% for st in all_stores %}
+                    <label class="flex items-center space-x-2 text-xs text-slate-300 cursor-pointer hover:text-white">
+                        <input type="checkbox" name="addItemStore" value="{{ st.id }}" {% if st.id in global_enabled_stores %}checked{% endif %} class="w-4 h-4 rounded text-indigo-600 bg-slate-800 border-slate-700 focus:ring-indigo-500 cursor-pointer">
+                        <span>{{ st.name }}</span>
+                    </label>
+                    {% endfor %}
+                </div>
+                <p class="text-[11px] text-slate-500 mt-1">Puoi deselezionare singoli negozi se non desideri cercarvi questo prodotto.</p>
+            </div>
+
+            <div class="flex items-start space-x-2.5 pt-1 bg-slate-800/40 p-3 rounded-xl border border-slate-700/50">
+                <input type="checkbox" id="addAllowRefurbished" class="mt-0.5 w-4 h-4 rounded text-indigo-600 bg-slate-800 border-slate-700 focus:ring-indigo-500 focus:ring-offset-slate-900 cursor-pointer">
+                <div>
+                    <label for="addAllowRefurbished" class="text-xs text-slate-200 font-semibold cursor-pointer flex items-center gap-1.5">
+                        <i class="fa-solid fa-recycle text-amber-400"></i> Consenti prodotti ricondizionati
+                    </label>
+                    <p class="text-[11px] text-slate-400 mt-0.5">Se disattivato, il crawler esclude automaticamente offerte con diciture come <i>ricondizionato, reconditionné, refurbished, renewed, gebraucht, reacondicionado</i>.</p>
+                </div>
+            </div>
+
+            <div class="flex items-center space-x-2 pt-2">
+                <input type="checkbox" id="addAutoScrape" checked class="w-4 h-4 rounded text-indigo-600 bg-slate-800 border-slate-700 focus:ring-indigo-500 focus:ring-offset-slate-900">
+                <label for="addAutoScrape" class="text-xs text-slate-300 font-medium">Avvia subito la prima scansione in background</label>
+            </div>
+
+            <div class="flex items-center justify-end space-x-3 pt-4 border-t border-slate-800">
+                <button type="button" onclick="closeAddModal()" class="px-4 py-2 rounded-xl text-sm font-medium text-slate-400 hover:text-white hover:bg-slate-800 transition-colors">
+                    Annulla
+                </button>
+                <button type="submit" id="addSubmitBtn" class="px-5 py-2 rounded-xl text-sm font-semibold bg-indigo-600 hover:bg-indigo-500 text-white shadow-lg shadow-indigo-600/30 transition-all flex items-center gap-2">
+                    <span>Aggiungi Articolo</span>
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Modal: Modifica Articolo -->
+<div id="editModal" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm hidden">
+    <div class="glass-card bg-slate-900 rounded-3xl max-w-md w-full p-6 shadow-2xl border border-slate-700/80 space-y-6">
+        <div class="flex items-center justify-between pb-3 border-b border-slate-800">
+            <h3 class="text-lg font-bold text-white flex items-center gap-2">
+                <i class="fa-solid fa-pen text-indigo-400"></i> Modifica Articolo
+            </h3>
+            <button onclick="closeEditModal()" class="text-slate-400 hover:text-white">
+                <i class="fa-solid fa-xmark text-lg"></i>
+            </button>
+        </div>
+
+        <form id="editForm" onsubmit="submitEditItem(event)" class="space-y-4">
+            <input type="hidden" id="editItemId">
+            <div>
+                <label class="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1.5">Nome / Ricerca *</label>
+                <input type="text" id="editQuery" required class="w-full px-4 py-2.5 rounded-xl bg-slate-800/80 border border-slate-700 text-white text-sm focus:outline-none focus:border-indigo-500">
+            </div>
+
+            <div>
+                <label class="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1.5">Prezzo Soglia Telegram (€) *</label>
+                <div class="relative">
+                    <input type="number" step="0.01" min="0.01" id="editTargetPrice" required class="w-full px-4 py-2.5 rounded-xl bg-slate-800/80 border border-slate-700 text-white text-sm pl-8 focus:outline-none focus:border-indigo-500">
+                    <span class="absolute left-3 top-2.5 text-slate-400 font-bold">€</span>
+                </div>
+            </div>
+
+            <div>
+                <label class="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1.5">Note</label>
+                <input type="text" id="editNotes" class="w-full px-4 py-2 rounded-xl bg-slate-800/80 border border-slate-700 text-white text-sm focus:outline-none focus:border-indigo-500">
+            </div>
+
+            <!-- Selezione Store per questo Articolo in Modifica -->
+            <div>
+                <label class="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-2">Store da Monitorare per questo Articolo</label>
+                <div class="grid grid-cols-2 gap-2 bg-slate-800/40 p-3 rounded-xl border border-slate-700/50">
+                    {% for st in all_stores %}
+                    <label class="flex items-center space-x-2 text-xs text-slate-300 cursor-pointer hover:text-white">
+                        <input type="checkbox" name="editItemStore" value="{{ st.id }}" class="w-4 h-4 rounded text-indigo-600 bg-slate-800 border-slate-700 focus:ring-indigo-500 cursor-pointer">
+                        <span>{{ st.name }}</span>
+                    </label>
+                    {% endfor %}
+                </div>
+            </div>
+
+            <div class="flex items-start space-x-2.5 pt-1 bg-slate-800/40 p-3 rounded-xl border border-slate-700/50">
+                <input type="checkbox" id="editAllowRefurbished" class="mt-0.5 w-4 h-4 rounded text-indigo-600 bg-slate-800 border-slate-700 focus:ring-indigo-500 focus:ring-offset-slate-900 cursor-pointer">
+                <div>
+                    <label for="editAllowRefurbished" class="text-xs text-slate-200 font-semibold cursor-pointer flex items-center gap-1.5">
+                        <i class="fa-solid fa-recycle text-amber-400"></i> Consenti prodotti ricondizionati
+                    </label>
+                    <p class="text-[11px] text-slate-400 mt-0.5">Se non spuntata, verranno accettati e restituiti solo articoli nuovi di fabbrica.</p>
+                </div>
+            </div>
+
+            <div class="flex items-center justify-end space-x-3 pt-4 border-t border-slate-800">
+                <button type="button" onclick="closeEditModal()" class="px-4 py-2 rounded-xl text-sm font-medium text-slate-400 hover:text-white hover:bg-slate-800 transition-colors">
+                    Annulla
+                </button>
+                <button type="submit" class="px-5 py-2 rounded-xl text-sm font-semibold bg-indigo-600 hover:bg-indigo-500 text-white shadow-lg shadow-indigo-600/30 transition-all">
+                    Salva Modifiche
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Modal: Gestione Store Globali -->
+<div id="globalStoresModal" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm hidden">
+    <div class="glass-card bg-slate-900 rounded-3xl max-w-md w-full p-6 shadow-2xl border border-slate-700/80 space-y-6">
+        <div class="flex items-center justify-between pb-3 border-b border-slate-800">
+            <h3 class="text-lg font-bold text-white flex items-center gap-2">
+                <i class="fa-solid fa-store text-purple-400"></i> Gestione Store Globali
+            </h3>
+            <button onclick="closeGlobalStoresModal()" class="text-slate-400 hover:text-white cursor-pointer">
+                <i class="fa-solid fa-xmark text-lg"></i>
+            </button>
+        </div>
+
+        <p class="text-xs text-slate-400">
+            Seleziona quali store scansionare. I negozi deselezionati verranno esclusi e visualizzati ingrigiti nella barra superiore.
+        </p>
+
+        <form id="globalStoresForm" onsubmit="submitGlobalStores(event)" class="space-y-3">
+            <div class="space-y-2">
+                {% for st in all_stores %}
+                <label class="flex items-center justify-between p-3 rounded-xl bg-slate-800/60 hover:bg-slate-800 border border-slate-700/50 cursor-pointer transition-colors">
+                    <div class="flex items-center gap-3">
+                        <div class="w-8 h-8 rounded-lg bg-slate-900 flex items-center justify-center text-sm">
+                            {% if 'amazon' in st.id %}
+                                <i class="fa-brands fa-amazon text-amber-400"></i>
+                            {% elif 'boulanger' in st.id %}
+                                <span class="font-bold text-[10px] text-orange-400">BLG</span>
+                            {% elif 'dealabs' in st.id %}
+                                <i class="fa-solid fa-fire-flame-curved text-cyan-400"></i>
+                            {% else %}
+                                <i class="fa-solid fa-shop text-indigo-400"></i>
+                            {% endif %}
+                        </div>
+                        <div>
+                            <span class="text-sm font-semibold text-white">{{ st.name }}</span>
+                            <span class="text-xs text-slate-400 block">{{ st.domain }}</span>
+                        </div>
+                    </div>
+                    <input type="checkbox" name="globalStore" value="{{ st.id }}" {% if st.id in global_enabled_stores %}checked{% endif %} class="w-5 h-5 rounded text-indigo-600 bg-slate-900 border-slate-600 focus:ring-indigo-500 cursor-pointer">
+                </label>
+                {% endfor %}
+            </div>
+
+            <div class="flex items-center justify-end space-x-3 pt-4 border-t border-slate-800">
+                <button type="button" onclick="closeGlobalStoresModal()" class="px-4 py-2 rounded-xl text-sm font-medium text-slate-400 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer">
+                    Annulla
+                </button>
+                <button type="submit" id="saveGlobalStoresBtn" class="px-5 py-2 rounded-xl text-sm font-semibold bg-indigo-600 hover:bg-indigo-500 text-white shadow-lg shadow-indigo-600/30 transition-all flex items-center gap-2 cursor-pointer">
+                    <span>Salva Store Attivi</span>
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    function openGlobalStoresModal() {
+        document.getElementById('globalStoresModal').classList.remove('hidden');
+    }
+
+    function closeGlobalStoresModal() {
+        document.getElementById('globalStoresModal').classList.add('hidden');
+    }
+
+    async function submitGlobalStores(e) {
+        e.preventDefault();
+        const btn = document.getElementById('saveGlobalStoresBtn');
+        btn.disabled = true;
+        btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin mr-2"></i> Salvataggio...';
+
+        const checkedStores = Array.from(document.querySelectorAll('input[name="globalStore"]:checked')).map(el => el.value);
+        if (checkedStores.length === 0) {
+            showToast('Devi selezionare almeno uno store attivo!', 'warning');
+            btn.disabled = false;
+            btn.innerHTML = '<span>Salva Store Attivi</span>';
+            return;
+        }
+
+        try {
+            const res = await fetch('/api/settings/stores', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ stores: checkedStores })
+            });
+            const data = await res.json();
+            if (res.ok && data.success) {
+                showToast('Store globali aggiornati con successo!', 'success');
+                closeGlobalStoresModal();
+                setTimeout(() => window.location.reload(), 400);
+            } else {
+                showToast(data.error || 'Errore durante il salvataggio degli store', 'error');
+            }
+        } catch (err) {
+            showToast('Errore di comunicazione: ' + err, 'error');
+        } finally {
+            btn.disabled = false;
+            btn.innerHTML = '<span>Salva Store Attivi</span>';
+        }
+    }
+    function openAddModal() {
+        document.getElementById('addModal').classList.remove('hidden');
+        document.getElementById('addAllowRefurbished').checked = false;
+        document.getElementById('addQuery').focus();
+    }
+
+    function closeAddModal() {
+        document.getElementById('addModal').classList.add('hidden');
+    }
+
+    function openEditModal(id, query, targetPrice, notes, allowRefurbished, enabledStores) {
+        document.getElementById('editItemId').value = id;
+        document.getElementById('editQuery').value = query;
+        document.getElementById('editTargetPrice').value = targetPrice;
+        document.getElementById('editNotes').value = notes;
+        document.getElementById('editAllowRefurbished').checked = (allowRefurbished == 1 || allowRefurbished === true);
+
+        const activeStores = enabledStores ? enabledStores.split(',').map(s => s.trim().toLowerCase()) : [];
+        document.querySelectorAll('input[name="editItemStore"]').forEach(cb => {
+            if (activeStores.length > 0) {
+                cb.checked = activeStores.includes(cb.value.toLowerCase());
+            } else {
+                cb.checked = true;
+            }
+        });
+        document.getElementById('editModal').classList.remove('hidden');
+    }
+
+    function closeEditModal() {
+        document.getElementById('editModal').classList.add('hidden');
+    }
+
+    async function submitAddItem(e) {
+        e.preventDefault();
+        const btn = document.getElementById('addSubmitBtn');
+        btn.disabled = true;
+        btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin mr-2"></i> Salvataggio...';
+
+        const query = document.getElementById('addQuery').value;
+        const targetPrice = document.getElementById('addTargetPrice').value;
+        const notes = document.getElementById('addNotes').value;
+        const allowRefurbished = document.getElementById('addAllowRefurbished').checked;
+        const autoScrape = document.getElementById('addAutoScrape').checked;
+        const checkedStores = Array.from(document.querySelectorAll('input[name="addItemStore"]:checked')).map(el => el.value);
+
+        try {
+            const res = await fetch('/api/items', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    query: query,
+                    target_price: parseFloat(targetPrice),
+                    notes: notes,
+                    allow_refurbished: allowRefurbished,
+                    auto_scrape: autoScrape,
+                    enabled_stores: checkedStores
+                })
+            });
+            const data = await res.json();
+            if (res.ok && data.success) {
+                showToast(autoScrape ? 'Articolo aggiunto! Scansione iniziale avviata...' : 'Articolo aggiunto con successo!', 'success');
+                closeAddModal();
+                setTimeout(() => window.location.reload(), 400);
+            } else {
+                showToast(data.error || 'Errore durante il salvataggio', 'error');
+            }
+        } catch (err) {
+            showToast('Errore di comunicazione: ' + err, 'error');
+        } finally {
+            btn.disabled = false;
+            btn.innerHTML = '<span>Aggiungi Articolo</span>';
+        }
+    }
+
+    async function submitEditItem(e) {
+        e.preventDefault();
+        const id = document.getElementById('editItemId').value;
+        const query = document.getElementById('editQuery').value;
+        const targetPrice = document.getElementById('editTargetPrice').value;
+        const notes = document.getElementById('editNotes').value;
+        const allowRefurbished = document.getElementById('editAllowRefurbished').checked;
+        const checkedStores = Array.from(document.querySelectorAll('input[name="editItemStore"]:checked')).map(el => el.value);
+
+        try {
+            const res = await fetch(`/api/items/${id}`, {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    query: query,
+                    target_price: parseFloat(targetPrice),
+                    notes: notes,
+                    allow_refurbished: allowRefurbished,
+                    enabled_stores: checkedStores
+                })
+            });
+            const data = await res.json();
+            if (res.ok && data.success) {
+                showToast('Articolo e store aggiornati con successo!', 'success');
+                closeEditModal();
+                setTimeout(() => window.location.reload(), 600);
+            } else {
+                showToast(data.error || 'Errore durante la modifica', 'error');
+            }
+        } catch (err) {
+            showToast('Errore di comunicazione: ' + err, 'error');
+        }
+    }
+
+    async function deleteItem(id, query) {
+        if (!confirm(`Sei sicuro di voler eliminare l'articolo "${query}"?`)) return;
+        try {
+            const res = await fetch(`/api/items/${id}`, { method: 'DELETE' });
+            const data = await res.json();
+            if (res.ok && data.success) {
+                showToast('Articolo eliminato', 'success');
+                setTimeout(() => window.location.reload(), 500);
+            } else {
+                showToast(data.error || 'Errore durante l\'eliminazione', 'error');
+            }
+        } catch (err) {
+            showToast('Errore: ' + err, 'error');
+        }
+    }
+
+    async function scrapeItem(id) {
+        const btn = document.getElementById(`scrape-btn-${id}`);
+        const originalHtml = btn.innerHTML;
+        btn.disabled = true;
+        btn.innerHTML = '<i class="fa-solid fa-circle-notch fa-spin mr-1.5"></i> Scansione...';
+        showToast('Avviata scansione multi-store...', 'info');
+
+        try {
+            const res = await fetch(`/api/items/${id}/scrape`, { method: 'POST' });
+            const data = await res.json();
+            if (res.ok && data.success) {
+                showToast('Scansione completata!', 'success');
+                setTimeout(() => window.location.reload(), 1000);
+            } else {
+                showToast(data.error || 'Errore scansione', 'error');
+            }
+        } catch (err) {
+            showToast('Errore di rete: ' + err, 'error');
+        } finally {
+            btn.disabled = false;
+            btn.innerHTML = originalHtml;
+        }
+    }
+
+    async function triggerScrapeAll() {
+        showToast('Scansione di tutti gli articoli avviata in background...', 'info');
+        try {
+            const res = await fetch('/api/scrape-all', { method: 'POST' });
+            const data = await res.json();
+            if (res.ok) {
+                showToast(data.message || 'Scansione globale avviata!', 'success');
+                startStatusPolling();
+            }
+        } catch (err) {
+            showToast('Errore avvio scansione: ' + err, 'error');
+        }
+    }
+
+    // Auto-polling intelligente: ricarica solo se una scansione attiva viene completata e nessun modale è aperto
+    let isPollingStatus = false;
+    function checkAndPollScrapingStatus() {
+        fetch('/api/status')
+            .then(r => r.json())
+            .then(st => {
+                if (st && st.is_scraping && !isPollingStatus) {
+                    startStatusPolling();
+                }
+            })
+            .catch(() => {});
+    }
+
+    function startStatusPolling() {
+        if (isPollingStatus) return;
+        isPollingStatus = true;
+        let wasScraping = false;
+
+        const pollInterval = setInterval(async () => {
+            try {
+                const res = await fetch('/api/status');
+                const data = await res.json();
+                if (data && data.is_scraping) {
+                    wasScraping = true;
+                } else if (wasScraping) {
+                    // La scansione attiva si è conclusa!
+                    clearInterval(pollInterval);
+                    isPollingStatus = false;
+
+                    // Non ricaricare se l'utente sta compilando un modulo
+                    const addModal = document.getElementById('addModal');
+                    const editModal = document.getElementById('editModal');
+                    const isModalOpen = (addModal && !addModal.classList.contains('hidden')) ||
+                                        (editModal && !editModal.classList.contains('hidden'));
+
+                    if (!isModalOpen) {
+                        window.location.reload();
+                    }
+                } else {
+                    // Non c'è alcuna scansione in corso, arresta il polling
+                    clearInterval(pollInterval);
+                    isPollingStatus = false;
+                }
+            } catch (e) {
+                // Riprova al prossimo ciclo
+            }
+        }, 3000);
+    }
+
+    document.addEventListener('DOMContentLoaded', checkAndPollScrapingStatus);
+</script>
+{% endblock %}

@@ -1,0 +1,324 @@
+import unittest
+from playwright.async_api import async_playwright
+from scrapers.amazon import AmazonScraper
+from scrapers.dealabs import DealabsScraper
+from scrapers.boulanger import BoulangerScraper
+
+
+class TestScrapersIntegration(unittest.IsolatedAsyncioTestCase):
+    """
+    Component & Integration tests for scrapers using real DOM/HTML structures
+    captured from Amazon (IT, FR) and Dealabs, mocked via Playwright route interception.
+    Runs fast, 100% deterministically, and completely offline.
+    """
+
+    async def asyncSetUp(self):
+        self.p = await async_playwright().start()
+        self.browser = await self.p.chromium.launch(headless=True)
+        self.context = await self.browser.new_context(
+            user_agent="Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36",
+            locale="it-IT",
+            viewport={"width": 1280, "height": 800}
+        )
+        self.page = await self.context.new_page()
+
+    async def asyncTearDown(self):
+        await self.browser.close()
+        await self.p.stop()
+
+    def _mock_route(self, html: str):
+        return lambda route: route.fulfill(
+            status=200,
+            headers={"content-type": "text/html; charset=utf-8"},
+            body=html.encode("utf-8")
+        )
+
+    # --- Amazon.it Integration Tests ---
+
+    async def test_amazon_it_bundle_s340_2_plus_1(self):
+        """
+        Verify that Amazon.it detects the 2+1 bundle in a brand showcase card (ASIN B0FL21QWTY at 303.99€)
+        even with 'Compatibile con HomeBase 3' in the title.
+        """
+        mock_html = """
+        <!DOCTYPE html>
+        <html>
+        <head><meta charset="utf-8"><title>Amazon.it : eufy s340 2+1</title></head>
+        <body>
+            <div id="nav-global-location-slot">Il tuo indirizzo di consegna: 15121</div>
+            <!-- Other irrelevant search cards -->
+            <div data-component-type="s-search-result" data-asin="B0FL1S2MXR">
+                <h2><a class="a-link-normal" href="/dp/B0FL1S2MXR"><span>eufy Security SoloCam S340 Confezione da 2</span></a></h2>
+                <div class="a-section a-spacing-none a-spacing-top-micro"><span>Sorveglianza a 360°, Wi-Fi a 2,4 GHz, Compatibile HomeBase 3.</span></div>
+                <div class="a-price"><span class="a-offscreen">250,00 €</span></div>
+            </div>
+            <!-- Brand showcase card for the 2+1 bundle (B0FL21QWTY at 303.99€) -->
+            <div data-asin="B0FL21QWTY" class="a-section a-spacing-none _c2Itd_container_1AABc">
+                <a class="a-link-normal" href="https://www.amazon.it/dp/B0FL21QWTY"
+                   aria-label="eufy by Anker SoloCam S340 2+1, Telecamera Wi-Fi Esterno Energia Solare | Nessun Punto Cieco, Wi-Fi 2,4 GHz, Senza Costi, Compatibile con HomeBase 3, Sorveglianza Esterna.">
+                    <span class="a-truncate-full a-offscreen">eufy by Anker SoloCam S340 2+1, Telecamera Wi-Fi Esterno Energia Solare | Nessun Punto Cieco, Wi-Fi 2,4 GHz, Senza Costi, Compatibile con HomeBase 3, Sorveglianza Esterna.</span>
+                </a>
+                <div class="a-price"><span class="a-offscreen">303,99 €</span></div>
+            </div>
+        </body>
+        </html>
+        """
+        await self.page.route("**/*", self._mock_route(mock_html))
+
+        scraper = AmazonScraper("amazon.it", "Amazon.it")
+        res = await scraper.scrape("eufy s340 2+1", self.page, target_price=350.0)
+
+        self.assertTrue(res["available"], f"Scraper should find available item: {res}")
+        self.assertEqual(res["price"], 303.99)
+        self.assertEqual(res["store"], "Amazon.it")
+        self.assertIn("B0FL21QWTY", res["url"])
+        self.assertIn("2+1", res["title"])
+
+    async def test_amazon_fr_bundle_s340_2_plus_1(self):
+        """
+        Verify that Amazon.fr detects the 2+1 bundle at 319.99€ via its subtitle
+        'paquet de 2+HomeBase 3' and CamelCase 'SoloCamS340', rejecting the 2-pack at 214.99€.
+        """
+        mock_html = """
+        <!DOCTYPE html>
+        <html>
+        <head><meta charset="utf-8"><title>Amazon.fr : eufy s340 2+1</title></head>
+        <body>
+            <div id="nav-global-location-slot">Livrer à: 75001</div>
+            <!-- Card 0: 2+1 Bundle (319.99€) with CamelCase SoloCamS340 and HomeBase in subtitle -->
+            <div data-component-type="s-search-result" data-asin="B0FL21QWTY">
+                <h2><a href="/dp/B0FL21QWTY"><span>eufy SoloCamS340 3K Caméra surveillance wifi extérieur sans fil</span></a></h2>
+                <div class="a-section a-spacing-none a-spacing-top-micro">
+                    <span class="a-size-base a-color-secondary">Caméras solaire, 360° PTZ,sans frais,suivi auto,détection IA, vision nocturne,paquet de 2+HomeBase 3,stockage intégré de 8 Go</span>
+                </div>
+                <div class="a-price"><span class="a-offscreen">319,99 €</span></div>
+            </div>
+            <!-- Card 1: 2-Pack without HomeBase (214.99€) -->
+            <div data-component-type="s-search-result" data-asin="B0FL1S2MXR">
+                <h2><a href="/dp/B0FL1S2MXR"><span>eufy SoloCamS340 3K Caméra surveillance wifi extérieur sans fil</span></a></h2>
+                <div class="a-section a-spacing-none a-spacing-top-micro">
+                    <span class="a-size-base a-color-secondary">Caméras solaire,360° PTZ, sans frais, suivi auto, détection IA vision nocturne couleurs, paquet de 2</span>
+                </div>
+                <div class="a-price"><span class="a-offscreen">214,99 €</span></div>
+            </div>
+        </body>
+        </html>
+        """
+        await self.page.route("**/*", self._mock_route(mock_html))
+
+        scraper = AmazonScraper("amazon.fr", "Amazon.fr")
+        res = await scraper.scrape("eufy s340 2+1", self.page, target_price=350.0)
+
+        self.assertTrue(res["available"], f"Scraper should find available item: {res}")
+        self.assertEqual(res["price"], 319.99)
+        self.assertEqual(res["store"], "Amazon.fr")
+        self.assertIn("B0FL21QWTY", res["url"])
+
+    async def test_amazon_it_single_s340_with_voucher(self):
+        """
+        Verify that Amazon.it extracts the single camera and applies the 'Paghi 99,99 € con coupon' voucher.
+        """
+        mock_html = """
+        <!DOCTYPE html>
+        <html>
+        <head><meta charset="utf-8"><title>Amazon.it : eufy s340</title></head>
+        <body>
+            <div id="nav-global-location-slot">Il tuo indirizzo: 15121</div>
+            <div data-component-type="s-search-result" data-asin="B0CF8R2P24">
+                <h2><a href="/dp/B0CF8R2P24"><span>eufy by Anker S340 Doppio Obiettivo Telecamera Wi-Fi Esterno con Solare</span></a></h2>
+                <div class="a-price"><span class="a-offscreen">109,99 €</span></div>
+                <div class="s-coupon-highlight-color">
+                    <span class="a-color-base">Paghi 99,99 € con coupon</span>
+                </div>
+            </div>
+        </body>
+        </html>
+        """
+        await self.page.route("**/*", self._mock_route(mock_html))
+
+        scraper = AmazonScraper("amazon.it", "Amazon.it")
+        res = await scraper.scrape("eufy s340", self.page, target_price=120.0)
+
+        self.assertTrue(res["available"])
+        self.assertEqual(res["price"], 99.99, "Coupon should discount price from 109.99€ to 99.99€")
+        self.assertIn("B0CF8R2P24", res["url"])
+
+    async def test_amazon_captcha_handling(self):
+        """
+        Verify that AmazonScraper gracefully reports Captcha when Amazon returns Robot Check.
+        """
+        mock_html = "<html><head><meta charset='utf-8'><title>Robot Check</title></head><body>Enter characters below</body></html>"
+        await self.page.route("**/*", self._mock_route(mock_html))
+
+        scraper = AmazonScraper("amazon.it", "Amazon.it")
+        res = await scraper.scrape("eufy s340", self.page)
+
+        self.assertFalse(res["available"])
+        self.assertIn("captcha", res["error_message"].lower())
+
+    # --- Dealabs Integration Tests ---
+
+    async def test_dealabs_s340_skips_expired_and_picks_active(self):
+        """
+        Verify that DealabsScraper strictly skips deals marked with 'Expiré'
+        and selects the lowest active deal matching the query.
+        """
+        mock_html = """
+        <!DOCTYPE html>
+        <html>
+        <head><meta charset="utf-8"><title>Résultats de recherche pour "eufy s340"</title></head>
+        <body>
+            <!-- 1. Expired deal at 95.90€ (from screenshot 3) -->
+            <div class="threadListCard thread-clickRoot">
+                <span class="badge--expired">Expiré le 5 sept.</span>
+                <strong class="thread-title">
+                    <a href="https://www.dealabs.com/bons-plans/eufy-s340-expired-deal">Caméra de Surveillance Solaire Eufy SoloCam S340 - 3K, 360°</a>
+                </strong>
+                <span class="thread-price">95,90€</span>
+                <span class="text--color-greyShade">Dispo. chez Galaxus</span>
+            </div>
+
+            <!-- 2. Active deal at 109.00€ (from screenshot 4) -->
+            <div class="threadListCard thread-clickRoot">
+                <span class="size--all-s">Posté il y a 4 h.</span>
+                <strong class="thread-title">
+                    <a href="https://www.dealabs.com/bons-plans/eufy-s340-active-deal">Caméra surveillance wifi extérieure sans fil, 8Go intégrés eufy Cam S340 3K (Vendeurs Tiers)</a>
+                </strong>
+                <span class="thread-price">109€</span>
+                <span class="text--color-greyShade">Dispo. chez Amazon</span>
+            </div>
+        </body>
+        </html>
+        """
+        await self.page.route("**/*", self._mock_route(mock_html))
+
+        scraper = DealabsScraper()
+        res = await scraper.scrape("eufy s340", self.page, target_price=120.0)
+
+        self.assertTrue(res["available"], f"DealabsScraper should find active deal: {res}")
+        self.assertEqual(res["price"], 109.0, "Should pick active 109€ deal and skip 95.90€ expired deal")
+        self.assertIn("active-deal", res["url"])
+        self.assertIn("Amazon", res["title"])
+
+    async def test_dealabs_bundle_no_match(self):
+        """
+        Verify that searching for 'eufy s340 2+1' on Dealabs correctly reports no valid candidate
+        when only single cameras or 4-packs are present.
+        """
+        mock_html = """
+        <!DOCTYPE html>
+        <html>
+        <head><meta charset="utf-8"><title>Résultats de recherche pour "eufy s340 2+1"</title></head>
+        <body>
+            <!-- Single camera, not a 2+1 bundle -->
+            <div class="threadListCard thread-clickRoot">
+                <span class="size--all-s">Posté il y a 1 j.</span>
+                <strong class="thread-title">
+                    <a href="https://www.dealabs.com/bons-plans/eufy-single-cam">Camera de sécurité Eufy S340</a>
+                </strong>
+                <span class="thread-price">109€</span>
+            </div>
+            <!-- Pack of 4 cameras, not 2+1 -->
+            <div class="threadListCard thread-clickRoot">
+                <span class="size--all-s">Posté il y a 2 j.</span>
+                <strong class="thread-title">
+                    <a href="https://www.dealabs.com/bons-plans/eufy-pack-4">Pack de 4 caméras eufy SoloCam S340 + HomeBase S380</a>
+                </strong>
+                <span class="thread-price">545€</span>
+            </div>
+        </body>
+        </html>
+        """
+        await self.page.route("**/*", self._mock_route(mock_html))
+
+        scraper = DealabsScraper()
+        res = await scraper.scrape("eufy s340 2+1", self.page, target_price=350.0)
+
+        self.assertFalse(res["available"])
+        self.assertIn("nessun prodotto valido", res["error_message"].lower())
+
+    async def test_dealabs_cloudflare_handling(self):
+        """
+        Verify that DealabsScraper gracefully handles Cloudflare verification challenge.
+        """
+        mock_html = "<html><head><meta charset='utf-8'><title>Just a moment... Cloudflare</title></head><body>Verify you are human</body></html>"
+        await self.page.route("**/*", self._mock_route(mock_html))
+
+        scraper = DealabsScraper()
+        res = await scraper.scrape("eufy s340", self.page)
+
+        self.assertFalse(res["available"])
+        self.assertIn("cloudflare", res["error_message"].lower())
+
+    # --- Boulanger Integration Tests ---
+
+    async def test_boulanger_google_pixel_11(self):
+        """
+        Verify that BoulangerScraper accurately extracts the real discounted selling price
+        (649,00 €) and ignores the reference / strike-through price (799,00 € -18%).
+        """
+        mock_html = """
+        <!DOCTYPE html>
+        <html>
+        <head><meta charset="utf-8"><title>Boulanger : google pixel 11</title></head>
+        <body>
+            <article class="product-list-item">
+                <span class="brand">GOOGLE</span>
+                <h2 class="product-title">
+                    <a href="/ref/1243470">Smartphone GOOGLE Pixel 11 5G 256Go Noir Volcanique</a>
+                </h2>
+                <!-- Reference price container -->
+                <div class="product-list__product-area-3">
+                    <span class="oldPrice">799,00€</span>
+                    <span class="discount">-18%</span>
+                </div>
+                <!-- Actual selling price container -->
+                <div class="product-list__product-price-main">
+                    <p class="price__amount">649,00€</p>
+                </div>
+            </article>
+        </body>
+        </html>
+        """
+        await self.page.route("**/*", self._mock_route(mock_html))
+
+        scraper = BoulangerScraper()
+        res = await scraper.scrape("google pixel 11", self.page, target_price=700.0)
+
+        self.assertTrue(res["available"], f"BoulangerScraper should find available item: {res}")
+        self.assertEqual(res["price"], 649.0, "Should extract discounted price 649.00€ instead of old reference price 799.00€")
+        self.assertEqual(res["store"], "Boulanger")
+        self.assertIn("1243470", res["url"])
+
+    async def test_boulanger_reconditionne_exclusion(self):
+        """
+        Verify that BoulangerScraper excludes reconditioned items when allow_refurbished=False.
+        """
+        mock_html = """
+        <!DOCTYPE html>
+        <html>
+        <head><meta charset="utf-8"><title>Boulanger : google pixel 11</title></head>
+        <body>
+            <article class="product-list-item">
+                <span class="brand">GOOGLE</span>
+                <h2 class="product-title">
+                    <a href="/ref/recond123">Smartphone GOOGLE Pixel 11 5G 256Go</a>
+                </h2>
+                <div class="product-state">Reconditionné Très Bon État</div>
+                <div class="product-list__product-price-main">
+                    <p class="price__amount">499,00€</p>
+                </div>
+            </article>
+        </body>
+        </html>
+        """
+        await self.page.route("**/*", self._mock_route(mock_html))
+
+        scraper = BoulangerScraper()
+        res = await scraper.scrape("google pixel 11", self.page, target_price=700.0, allow_refurbished=False)
+
+        self.assertFalse(res["available"], "Should reject reconditioned item when allow_refurbished=False")
+
+
+if __name__ == "__main__":
+    unittest.main()

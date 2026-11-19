@@ -1,0 +1,33 @@
+# Byte-compiled / optimized / DLL files
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Virtual environments
+.venv/
+venv/
+ENV/
+
+# Secrets and environment variables
+.env
+.env.local
+*.key
+
+# Local SQLite databases
+crawler.db
+*.db
+*.sqlite3
+
+# Archives and build artifacts
+*.tar.gz
+*.zip
+
+# Scratch and temporary directories
+scratch/
+data/
+*.log
+.DS_Store
+
+# IDE & Editor configs
+.vscode/
+.idea/

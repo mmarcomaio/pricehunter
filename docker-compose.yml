@@ -1,0 +1,14 @@
+services:
+  pricehunter:
+    build: .
+    container_name: pricehunter
+    restart: unless-stopped
+    ports:
+      - "5001:5001"
+    environment:
+      - FLASK_PORT=5001
+      - DB_PATH=/app/data/crawler.db
+    env_file:
+      - .env
+    volumes:
+      - ./data:/app/data

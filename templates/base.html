@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="it" class="h-full bg-slate-900 text-slate-100">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}Price Crawler & Alert System{% endblock %}</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Font Awesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    colors: {
+                        brand: {
+                            50: '#eef2ff',
+                            100: '#e0e7ff',
+                            500: '#6366f1',
+                            600: '#4f46e5',
+                            700: '#4338ca',
+                            900: '#312e81',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        [x-cloak] { display: none !important; }
+        .glass-card {
+            background: rgba(30, 41, 59, 0.7);
+            backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+        }
+        .pulse-subtle {
+            animation: pulse-border 2s infinite;
+        }
+        @keyframes pulse-border {
+            0%, 100% { border-color: rgba(99, 102, 241, 0.4); }
+            50% { border-color: rgba(99, 102, 241, 0.9); }
+        }
+    </style>
+    {% block head %}{% endblock %}
+</head>
+<body class="h-full flex flex-col font-sans antialiased selection:bg-indigo-500 selection:text-white">
+
+    <!-- Navigation Header -->
+    <nav class="sticky top-0 z-40 bg-slate-900/90 backdrop-blur border-b border-slate-800">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="flex items-center justify-between h-16">
+                
+                <!-- Brand / Logo -->
+                <div class="flex items-center space-x-3">
+                    <a href="/" class="flex items-center space-x-2.5 group">
+                        <div class="w-10 h-10 rounded-xl bg-gradient-to-tr from-indigo-600 to-violet-500 flex items-center justify-center text-white shadow-lg shadow-indigo-500/25 group-hover:scale-105 transition-transform">
+                            <i class="fa-solid fa-tags text-lg"></i>
+                        </div>
+                        <div>
+                            <span class="text-lg font-bold bg-gradient-to-r from-white via-slate-200 to-indigo-300 bg-clip-text text-transparent">PriceHunter</span>
+                            <span class="text-xs block text-slate-400 font-medium">Multi-Store Crawler & Telegram Bot</span>
+                        </div>
+                    </a>
+                </div>
+
+                <!-- Stores Badges Indicator -->
+                <div class="hidden md:flex items-center space-x-2 text-xs" id="nav-stores-indicator">
+                    <span class="px-2.5 py-1 rounded-full bg-slate-800/80 border border-slate-700/60 flex items-center gap-1.5 {% if 'amazon.it' not in global_enabled_stores and 'amazon.fr' not in global_enabled_stores and 'amazon.es' not in global_enabled_stores and 'amazon.de' not in global_enabled_stores %}opacity-40 grayscale{% endif %}" title="Amazon Stores (Attivi/Disattivi)">
+                        <i class="fa-brands fa-amazon {% if 'amazon.it' in global_enabled_stores or 'amazon.fr' in global_enabled_stores or 'amazon.es' in global_enabled_stores or 'amazon.de' in global_enabled_stores %}text-amber-400{% else %}text-slate-500{% endif %}"></i>
+                        <span class="{% if 'amazon.it' in global_enabled_stores %}text-slate-200 font-semibold{% else %}text-slate-500 opacity-40 line-through{% endif %}">IT</span> •
+                        <span class="{% if 'amazon.fr' in global_enabled_stores %}text-slate-200 font-semibold{% else %}text-slate-500 opacity-40 line-through{% endif %}">FR</span> •
+                        <span class="{% if 'amazon.es' in global_enabled_stores %}text-slate-200 font-semibold{% else %}text-slate-500 opacity-40 line-through{% endif %}">ES</span> •
+                        <span class="{% if 'amazon.de' in global_enabled_stores %}text-slate-200 font-semibold{% else %}text-slate-500 opacity-40 line-through{% endif %}">DE</span>
+                    </span>
+                    <span class="px-2.5 py-1 rounded-full bg-slate-800/80 border border-slate-700/60 flex items-center gap-1.5 {% if 'boulanger.com' in global_enabled_stores %}text-slate-200 font-medium{% else %}text-slate-500 opacity-40 grayscale line-through{% endif %}" title="Boulanger.com">
+                        <span class="w-2 h-2 rounded-full {% if 'boulanger.com' in global_enabled_stores %}bg-orange-500{% else %}bg-slate-600{% endif %}"></span> Boulanger
+                    </span>
+                    <span class="px-2.5 py-1 rounded-full bg-slate-800/80 border border-slate-700/60 flex items-center gap-1.5 {% if 'dealabs.com' in global_enabled_stores %}text-slate-200 font-medium{% else %}text-slate-500 opacity-40 grayscale line-through{% endif %}" title="Dealabs.com">
+                        <span class="w-2 h-2 rounded-full {% if 'dealabs.com' in global_enabled_stores %}bg-cyan-400{% else %}bg-slate-600{% endif %}"></span> Dealabs
+                    </span>
+                </div>
+
+                <!-- Nav Links & Live Crawler Status -->
+                <div class="flex items-center space-x-4">
+                    
+                    <!-- Live Status Badge -->
+                    <div id="live-crawler-indicator" class="flex items-center space-x-2 px-3 py-1.5 rounded-full text-xs font-medium bg-slate-800 text-slate-300 border border-slate-700">
+                        <span class="relative flex h-2 w-2">
+                            <span id="crawler-ping" class="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75 hidden"></span>
+                            <span id="crawler-dot" class="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
+                        </span>
+                        <span id="crawler-status-text">Pronto</span>
+                    </div>
+
+                    <a href="/" class="text-sm font-medium px-3 py-2 rounded-lg transition-colors {% if request.path == '/' %}bg-indigo-600/20 text-indigo-400 border border-indigo-500/30{% else %}text-slate-300 hover:text-white hover:bg-slate-800{% endif %}">
+                        <i class="fa-solid fa-list-check mr-1.5"></i> Articoli
+                    </a>
+
+                    <a href="/settings" class="text-sm font-medium px-3 py-2 rounded-lg transition-colors {% if request.path == '/settings' %}bg-indigo-600/20 text-indigo-400 border border-indigo-500/30{% else %}text-slate-300 hover:text-white hover:bg-slate-800{% endif %}">
+                        <i class="fa-solid fa-gear mr-1.5"></i> Impostazioni
+                    </a>
+
+                </div>
+            </div>
+        </div>
+    </nav>
+
+    <!-- Main Content Container -->
+    <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8">
+        {% block content %}{% endblock %}
+    </main>
+
+    <!-- Global Toast Container -->
+    <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col space-y-2 pointer-events-none"></div>
+
+    <!-- Footer -->
+    <footer class="border-t border-slate-800 bg-slate-900/50 py-6 text-center text-xs text-slate-500">
+        <p>PriceHunter • Scraper multi-store (Amazon IT/FR/ES/DE, Boulanger) con avvisi Telegram automatici.</p>
+    </footer>
+
+    <!-- Shared Javascript -->
+    <script>
+        // Global toast notifier
+        function showToast(message, type = 'info') {
+            const container = document.getElementById('toast-container');
+            const toast = document.createElement('div');
+            
+            let bg = 'bg-slate-800 text-slate-100 border-slate-700';
+            let icon = '<i class="fa-solid fa-circle-info text-blue-400"></i>';
+            if (type === 'success') {
+                bg = 'bg-emerald-950/90 text-emerald-200 border-emerald-800/80';
+                icon = '<i class="fa-solid fa-circle-check text-emerald-400"></i>';
+            } else if (type === 'error') {
+                bg = 'bg-rose-950/90 text-rose-200 border-rose-800/80';
+                icon = '<i class="fa-solid fa-triangle-exclamation text-rose-400"></i>';
+            } else if (type === 'warning') {
+                bg = 'bg-amber-950/90 text-amber-200 border-amber-800/80';
+                icon = '<i class="fa-solid fa-bell text-amber-400"></i>';
+            }
+            
+            toast.className = `pointer-events-auto flex items-center space-x-3 px-4 py-3 rounded-xl border shadow-xl backdrop-blur transition-all duration-300 transform translate-y-2 ${bg}`;
+            toast.innerHTML = `
+                <div class="text-base">${icon}</div>
+                <div class="text-sm font-medium">${message}</div>
+                <button onclick="this.parentElement.remove()" class="text-slate-400 hover:text-white pl-2">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            `;
+            container.appendChild(toast);
+            
+            setTimeout(() => {
+                toast.classList.remove('translate-y-2');
+                toast.classList.add('translate-y-0');
+            }, 10);
+            
+            setTimeout(() => {
+                toast.classList.add('opacity-0', 'translate-y-2');
+                setTimeout(() => toast.remove(), 300);
+            }, 5000);
+        }
+
+        // Periodic check for scraper status
+        async function checkCrawlerStatus() {
+            try {
+                const res = await fetch('/api/status');
+                if (res.ok) {
+                    const data = await res.json();
+                    const dot = document.getElementById('crawler-dot');
+                    const ping = document.getElementById('crawler-ping');
+                    const text = document.getElementById('crawler-status-text');
+                    
+                    if (data.is_scraping) {
+                        dot.className = "relative inline-flex rounded-full h-2 w-2 bg-amber-400";
+                        ping.className = "animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-400 opacity-75";
+                        text.innerText = data.current_task || "Scansione...";
+                    } else {
+                        dot.className = "relative inline-flex rounded-full h-2 w-2 bg-emerald-500";
+                        ping.className = "animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75 hidden";
+                        text.innerText = "Pronto";
+                    }
+                }
+            } catch (e) {
+                // Ignore network hiccups on status
+            }
+        }
+        setInterval(checkCrawlerStatus, 4000);
+        checkCrawlerStatus();
+
+        // Forza il reload quando l'utente naviga indietro o ritorna da un'altra pagina (evita visualizzazione dati stale da bfcache)
+        window.addEventListener('pageshow', function(event) {
+            if (event.persisted || (window.performance && window.performance.getEntriesByType("navigation")[0]?.type === "back_forward")) {
+                window.location.reload();
+            }
+        });
+    </script>
+    {% block scripts %}{% endblock %}
+</body>
+</html>

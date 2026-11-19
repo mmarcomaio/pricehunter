@@ -1,0 +1,390 @@
+{% extends "base.html" %}
+
+{% block title %}{{ item.query }} • Confronto Store • PriceHunter{% endblock %}
+
+{% block content %}
+<div class="space-y-8">
+
+    <!-- Header Navigation & Action -->
+    <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <div class="space-y-1">
+            <div class="flex items-center gap-2 text-xs text-slate-400">
+                <a href="/" class="hover:text-indigo-400"><i class="fa-solid fa-arrow-left mr-1"></i> Torna alla Dashboard</a>
+                <span>/</span>
+                <span class="text-slate-300">Dettaglio Articolo</span>
+            </div>
+            <h1 class="text-2xl font-bold text-white flex items-center gap-3">
+                <span>{{ item.query }}</span>
+                {% if item.best_price and item.target_price and item.best_price <= item.target_price %}
+                    <span class="px-3 py-1 rounded-full text-xs font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+                        <i class="fa-solid fa-fire text-amber-400 mr-1"></i> Sotto Soglia
+                    </span>
+                {% endif %}
+                {% if item.allow_refurbished %}
+                    <span class="px-2.5 py-0.5 rounded text-xs font-medium bg-amber-500/15 text-amber-300 border border-amber-500/30" title="Accetta anche prodotti ricondizionati">
+                        <i class="fa-solid fa-recycle mr-1 text-[10px]"></i> Ricondizionato Incluso
+                    </span>
+                {% else %}
+                    <span class="px-2.5 py-0.5 rounded text-xs font-medium bg-slate-800 text-slate-400 border border-slate-700" title="Solo prodotti nuovi (ricondizionati scartati)">
+                        <i class="fa-solid fa-certificate mr-1 text-[10px] text-indigo-400"></i> Solo Nuovo
+                    </span>
+                {% endif %}
+            </h1>
+            {% if item.notes %}
+                <p class="text-sm text-slate-400">{{ item.notes }}</p>
+            {% endif %}
+        </div>
+
+        <div class="flex items-center space-x-3">
+            <div class="px-4 py-2 rounded-xl bg-slate-800/80 border border-slate-700 text-xs text-slate-300">
+                <span class="text-slate-500">Soglia Desiderata:</span>
+                <strong class="text-emerald-400 text-sm ml-1">{{ "%.2f"|format(item.target_price) }} €</strong>
+            </div>
+            <button onclick="scrapeCurrentItem({{ item.id }})" id="detail-scrape-btn" class="inline-flex items-center px-4 py-2 rounded-xl text-sm font-semibold bg-indigo-600 hover:bg-indigo-500 text-white shadow-lg shadow-indigo-600/30 transition-all">
+                <i class="fa-solid fa-arrows-rotate mr-2"></i> Scansiona Ora
+            </button>
+        </div>
+    </div>
+
+    <!-- Dedicated Per-Item Store Configuration Bar -->
+    <div class="glass-card rounded-2xl p-5 border border-slate-700/80">
+        <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+            <div>
+                <h3 class="text-sm font-bold text-white flex items-center gap-2">
+                    <i class="fa-solid fa-sliders text-indigo-400"></i> Negozi da Monitorare per questo Articolo
+                </h3>
+                <p class="text-xs text-slate-400 mt-1">
+                    Attiva o disattiva i negozi per questo prodotto. Premi "Salva Modifiche" per aggiornare immediatamente il miglior prezzo.
+                </p>
+            </div>
+            <div class="flex flex-wrap items-center gap-3">
+                <div class="flex flex-wrap items-center gap-2">
+                    {% for st in all_stores %}
+                        {% set is_active = st.id in effective_stores %}
+                        <button type="button" onclick="handleStoreToggle('{{ st.id }}')" id="pill-{{ st.id|replace('.', '-') }}"
+                                class="store-pill px-3 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-2 transition-all cursor-pointer border {% if is_active %}bg-indigo-600/25 hover:bg-indigo-600/40 text-indigo-200 border-indigo-500/50 shadow-sm shadow-indigo-600/20{% else %}bg-slate-800/80 text-slate-500 border-slate-700/80 hover:text-slate-300 line-through opacity-60{% endif %}"
+                                data-store-id="{{ st.id }}"
+                                title="Clicca per {% if is_active %}escludere{% else %}includere{% endif %} {{ st.name }}">
+                            <span class="w-2 h-2 rounded-full dot {% if is_active %}{% if 'amazon' in st.id %}bg-amber-400{% elif 'boulanger' in st.id %}bg-orange-500{% elif 'dealabs' in st.id %}bg-cyan-400{% else %}bg-indigo-400{% endif %}{% else %}bg-slate-600{% endif %}"></span>
+                            <span>{{ st.name }}</span>
+                            <i class="fa-solid icon {% if is_active %}fa-check text-emerald-400 text-[11px]{% else %}fa-xmark text-rose-400 text-[11px]{% endif %}"></i>
+                        </button>
+                    {% endfor %}
+                </div>
+
+                <!-- Bottone di Salvataggio (abilitato quando viene fatta una modifica) -->
+                <button type="button" id="save-item-stores-btn" onclick="saveItemStoresChanges({{ item.id }})" disabled
+                        class="px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 cursor-not-allowed bg-slate-800 text-slate-500 border border-slate-700/60 shadow-none">
+                    <i class="fa-solid fa-floppy-disk"></i>
+                    <span id="save-item-stores-text">Salva Modifiche</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Store Comparison Grid -->
+    <div>
+        <h2 class="text-lg font-bold text-white mb-4 flex items-center gap-2">
+            <i class="fa-solid fa-store text-indigo-400"></i> Risultati per Singolo Store
+        </h2>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+            {% for res in latest_results %}
+                {% set sid = None %}
+                {% if 'Amazon.it' in res.store %}{% set sid = 'amazon.it' %}
+                {% elif 'Amazon.fr' in res.store %}{% set sid = 'amazon.fr' %}
+                {% elif 'Amazon.es' in res.store %}{% set sid = 'amazon.es' %}
+                {% elif 'Amazon.de' in res.store %}{% set sid = 'amazon.de' %}
+                {% elif 'Boulanger' in res.store %}{% set sid = 'boulanger.com' %}
+                {% elif 'Dealabs' in res.store %}{% set sid = 'dealabs.com' %}
+                {% endif %}
+                {% set is_store_enabled = (sid in effective_stores if sid else True) %}
+                {% set is_best = (item.best_price and res.price and res.price == item.best_price and res.available and is_store_enabled) %}
+                <div id="card-{{ sid|replace('.', '-') if sid else loop.index }}" class="glass-card rounded-2xl p-5 flex flex-col justify-between transition-all relative overflow-hidden {% if not is_store_enabled %}opacity-40 grayscale border-dashed border-slate-700 bg-slate-900/60{% elif is_best %}border-emerald-500/60 shadow-lg shadow-emerald-500/10{% endif %}">
+                    
+                    {% if is_best %}
+                        <div class="absolute top-0 right-0 bg-gradient-to-l from-emerald-500 to-teal-500 text-white text-[10px] font-black uppercase px-3 py-1 rounded-bl-xl shadow flex items-center gap-1">
+                            <i class="fa-solid fa-crown text-amber-200"></i> Miglior Prezzo
+                        </div>
+                    {% endif %}
+
+                    <div class="space-y-4">
+                        <!-- Store Header with Toggle Switch -->
+                        <div class="flex items-center justify-between gap-2">
+                            <div class="flex items-center space-x-3">
+                                <div class="w-10 h-10 rounded-xl bg-slate-800 border border-slate-700 flex items-center justify-center text-lg">
+                                    {% if 'Amazon' in res.store %}
+                                        <i class="fa-brands fa-amazon text-amber-400"></i>
+                                    {% elif 'Boulanger' in res.store %}
+                                        <span class="font-black text-xs text-orange-400">BLG</span>
+                                    {% elif 'Dealabs' in res.store %}
+                                        <i class="fa-solid fa-fire-flame-curved text-cyan-400"></i>
+                                    {% else %}
+                                        <i class="fa-solid fa-shop text-indigo-400"></i>
+                                    {% endif %}
+                                </div>
+                                <div>
+                                    <h3 class="font-bold text-white text-base">{{ res.store }}</h3>
+                                    <p class="text-[11px] text-slate-400">{{ res.scraped_at }}</p>
+                                </div>
+                            </div>
+
+                            <!-- Interactive Toggle Switch per questo articolo -->
+                            {% if sid %}
+                                <div class="flex items-center gap-2" title="{% if is_store_enabled %}Disabilita{% else %}Abilita{% endif %} questo store per questo articolo">
+                                    <label class="relative inline-flex items-center cursor-pointer">
+                                        <input type="checkbox" id="switch-{{ sid|replace('.', '-') }}" onchange="handleStoreToggle('{{ sid }}')" class="store-switch sr-only peer" data-store-id="{{ sid }}" {% if is_store_enabled %}checked{% endif %}>
+                                        <div class="w-9 h-5 bg-slate-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-emerald-500"></div>
+                                        <span id="switch-label-{{ sid|replace('.', '-') }}" class="ml-2 text-xs font-bold {% if is_store_enabled %}text-emerald-400{% else %}text-slate-500{% endif %}">
+                                            {% if is_store_enabled %}Attivo{% else %}Escluso{% endif %}
+                                        </span>
+                                    </label>
+                                </div>
+                            {% endif %}
+                        </div>
+
+                        <!-- Price Section -->
+                        <div class="py-2">
+                            {% if not is_store_enabled %}
+                                <div class="p-3 rounded-xl bg-slate-800/80 border border-slate-700/80 text-xs text-slate-400 flex items-center justify-between">
+                                    <span class="flex items-center gap-2"><i class="fa-solid fa-ban text-slate-500"></i> Negozio escluso per questo articolo</span>
+                                    <button type="button" onclick="toggleStoreForItem({{ item.id }}, '{{ sid }}')" class="text-xs text-indigo-400 hover:text-indigo-300 font-semibold underline cursor-pointer">Abilita</button>
+                                </div>
+                            {% elif res.available and res.price %}
+                                <div class="flex items-baseline gap-2">
+                                    <span class="text-3xl font-black {% if res.price <= item.target_price %}text-emerald-400{% else %}text-white{% endif %}">
+                                        {{ "%.2f"|format(res.price) }} €
+                                    </span>
+                                    {% if res.price <= item.target_price %}
+                                        <span class="text-xs font-semibold text-emerald-400">
+                                            -{{ "%.2f"|format(item.target_price - res.price) }} € rispetto alla soglia
+                                        </span>
+                                    {% else %}
+                                        <span class="text-xs text-slate-400">
+                                            +{{ "%.2f"|format(res.price - item.target_price) }} €
+                                        </span>
+                                    {% endif %}
+                                </div>
+                            {% else %}
+                                <div class="p-3 rounded-xl bg-rose-500/10 border border-rose-500/20 text-xs text-rose-300">
+                                    <i class="fa-solid fa-triangle-exclamation mr-1.5 text-rose-400"></i>
+                                    {{ res.error_message or 'Non disponibile o non trovato' }}
+                                </div>
+                            {% endif %}
+                        </div>
+
+                        <!-- Product Title / Image Snippet -->
+                        {% if res.title %}
+                            <p class="text-xs text-slate-300 line-clamp-2 leading-relaxed" title="{{ res.title }}">
+                                {{ res.title }}
+                            </p>
+                        {% endif %}
+                    </div>
+
+                    <!-- Store Footer & Outbound Link -->
+                    <div class="pt-4 mt-4 border-t border-slate-800/80 flex items-center justify-between">
+                        <span class="text-[11px] font-medium {% if res.available %}text-emerald-400{% else %}text-slate-500{% endif %}">
+                            <i class="fa-solid fa-circle text-[8px] mr-1"></i>
+                            {% if res.available %}Rilevato{% else %}Non rilevato{% endif %}
+                        </span>
+                        
+                        {% if res.url %}
+                            <a href="{{ res.url }}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center px-3 py-1.5 rounded-lg text-xs font-semibold bg-indigo-600/20 hover:bg-indigo-600 text-indigo-300 hover:text-white border border-indigo-500/30 transition-all">
+                                <span>Vedi Negozio</span>
+                                <i class="fa-solid fa-arrow-up-right-from-square ml-1.5 text-[10px]"></i>
+                            </a>
+                        {% endif %}
+                    </div>
+
+                </div>
+            {% else %}
+                <div class="col-span-full glass-card rounded-2xl p-8 text-center text-slate-400">
+                    <p>Nessun dato di scansione presente per questo articolo. Clicca su "Scansiona Ora" per avviare il crawling su tutti i negozi.</p>
+                </div>
+            {% endfor %}
+        </div>
+    </div>
+
+    <!-- Historical Crawl Logs -->
+    {% if history %}
+    <div class="glass-card rounded-2xl p-6">
+        <h3 class="text-base font-bold text-white mb-4 flex items-center gap-2">
+            <i class="fa-solid fa-clock-rotate-left text-indigo-400"></i> Storico Rilevamenti Prezzi
+        </h3>
+        <div class="overflow-x-auto">
+            <table class="w-full text-left text-xs">
+                <thead>
+                    <tr class="border-b border-slate-800 text-slate-400 uppercase tracking-wider text-[11px]">
+                        <th class="pb-3 font-semibold">Data / Ora</th>
+                        <th class="pb-3 font-semibold">Store</th>
+                        <th class="pb-3 font-semibold">Prezzo Rilevato</th>
+                        <th class="pb-3 font-semibold">Differenza vs Soglia</th>
+                        <th class="pb-3 font-semibold">Link Prodotto</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-800/60">
+                    {% for h in history %}
+                    <tr class="hover:bg-slate-800/30">
+                        <td class="py-2.5 text-slate-400">{{ h.scraped_at }}</td>
+                        <td class="py-2.5 font-semibold text-slate-200">{{ h.store }}</td>
+                        <td class="py-2.5 font-bold {% if h.price <= item.target_price %}text-emerald-400{% else %}text-slate-100{% endif %}">
+                            {{ "%.2f"|format(h.price) }} €
+                        </td>
+                        <td class="py-2.5">
+                            {% if h.price <= item.target_price %}
+                                <span class="text-emerald-400 font-semibold">-{{ "%.2f"|format(item.target_price - h.price) }} €</span>
+                            {% else %}
+                                <span class="text-slate-400">+{{ "%.2f"|format(h.price - item.target_price) }} €</span>
+                            {% endif %}
+                        </td>
+                        <td class="py-2.5">
+                            {% if h.url %}
+                                <a href="{{ h.url }}" target="_blank" rel="noopener noreferrer" class="text-indigo-400 hover:underline">
+                                    Link <i class="fa-solid fa-arrow-up-right-from-square text-[10px]"></i>
+                                </a>
+                            {% else %}
+                                <span class="text-slate-600">-</span>
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+    {% endif %}
+
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    // State management for store selection
+    const initialStores = new Set({{ effective_stores | tojson }});
+    const pendingStores = new Set({{ effective_stores | tojson }});
+
+    function handleStoreToggle(storeId) {
+        storeId = storeId.toLowerCase().trim();
+        const isCurrentlyActive = pendingStores.has(storeId);
+        
+        if (isCurrentlyActive) {
+            if (pendingStores.size <= 1) {
+                showToast('Devi mantenere almeno un negozio attivo!', 'warning');
+                const sw = document.getElementById('switch-' + storeId.replace(/\./g, '-'));
+                if (sw) sw.checked = true;
+                return;
+            }
+            pendingStores.delete(storeId);
+        } else {
+            pendingStores.add(storeId);
+        }
+
+        const isNowActive = pendingStores.has(storeId);
+        const slug = storeId.replace(/\./g, '-');
+
+        // Update switch state & label
+        const sw = document.getElementById('switch-' + slug);
+        if (sw) sw.checked = isNowActive;
+        const swLabel = document.getElementById('switch-label-' + slug);
+        if (swLabel) {
+            swLabel.innerText = isNowActive ? 'Attivo' : 'Escluso';
+            swLabel.className = 'ml-2 text-xs font-bold ' + (isNowActive ? 'text-emerald-400' : 'text-slate-500');
+        }
+
+        // Update Card visual appearance
+        const card = document.getElementById('card-' + slug);
+        if (card) {
+            if (isNowActive) {
+                card.classList.remove('opacity-40', 'grayscale', 'border-dashed', 'bg-slate-900/60');
+            } else {
+                card.classList.add('opacity-40', 'grayscale', 'border-dashed', 'bg-slate-900/60');
+            }
+        }
+
+        // Update top pill appearance
+        const pill = document.getElementById('pill-' + slug);
+        if (pill) {
+            const icon = pill.querySelector('.icon');
+            if (isNowActive) {
+                pill.className = 'store-pill px-3 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-2 transition-all cursor-pointer border bg-indigo-600/25 hover:bg-indigo-600/40 text-indigo-200 border-indigo-500/50 shadow-sm shadow-indigo-600/20';
+                if (icon) icon.className = 'fa-solid icon fa-check text-emerald-400 text-[11px]';
+            } else {
+                pill.className = 'store-pill px-3 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-2 transition-all cursor-pointer border bg-slate-800/80 text-slate-500 border-slate-700/80 hover:text-slate-300 line-through opacity-60';
+                if (icon) icon.className = 'fa-solid icon fa-xmark text-rose-400 text-[11px]';
+            }
+        }
+
+        // Check if modified compared to initial
+        const hasChanges = !areSetsEqual(initialStores, pendingStores);
+        const saveBtn = document.getElementById('save-item-stores-btn');
+        const saveText = document.getElementById('save-item-stores-text');
+
+        if (hasChanges) {
+            saveBtn.disabled = false;
+            saveBtn.className = "px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 cursor-pointer bg-emerald-600 hover:bg-emerald-500 text-white border border-emerald-500 shadow-lg shadow-emerald-600/40 animate-pulse";
+            saveText.innerText = "Salva Modifiche (" + pendingStores.size + " attivi)";
+        } else {
+            saveBtn.disabled = true;
+            saveBtn.className = "px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 cursor-not-allowed bg-slate-800 text-slate-500 border border-slate-700/60 shadow-none";
+            saveText.innerText = "Salva Modifiche";
+        }
+    }
+
+    function areSetsEqual(a, b) {
+        if (a.size !== b.size) return false;
+        for (const item of a) if (!b.has(item)) return false;
+        return true;
+    }
+
+    async function saveItemStoresChanges(itemId) {
+        const saveBtn = document.getElementById('save-item-stores-btn');
+        saveBtn.disabled = true;
+        saveBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin mr-2"></i> Ricalcolo miglior prezzo...';
+
+        try {
+            const res = await fetch(`/api/items/${itemId}/stores`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ stores: Array.from(pendingStores) })
+            });
+            const data = await res.json();
+            if (res.ok && data.success) {
+                showToast('Negozi salvati e miglior prezzo aggiornato istantaneamente!', 'success');
+                setTimeout(() => window.location.reload(), 400);
+            } else {
+                showToast(data.error || 'Errore durante il salvataggio dei negozi', 'error');
+                saveBtn.disabled = false;
+                saveBtn.innerHTML = '<i class="fa-solid fa-floppy-disk"></i> Salva Modifiche';
+            }
+        } catch (err) {
+            showToast('Errore di connessione: ' + err, 'error');
+            saveBtn.disabled = false;
+            saveBtn.innerHTML = '<i class="fa-solid fa-floppy-disk"></i> Salva Modifiche';
+        }
+    }
+
+    async function scrapeCurrentItem(id) {
+        const btn = document.getElementById('detail-scrape-btn');
+        const orig = btn.innerHTML;
+        btn.disabled = true;
+        btn.innerHTML = '<i class="fa-solid fa-circle-notch fa-spin mr-2"></i> Scansione...';
+        showToast('Scansione in corso per tutti gli store...', 'info');
+
+        try {
+            const res = await fetch(`/api/items/${id}/scrape`, { method: 'POST' });
+            const data = await res.json();
+            if (res.ok && data.success) {
+                showToast('Scansione completata con successo!', 'success');
+                setTimeout(() => window.location.reload(), 1000);
+            } else {
+                showToast(data.error || 'Errore durante la scansione', 'error');
+            }
+        } catch (err) {
+            showToast('Errore di connessione: ' + err, 'error');
+        } finally {
+            btn.disabled = false;
+            btn.innerHTML = orig;
+        }
+    }
+</script>
+{% endblock %}

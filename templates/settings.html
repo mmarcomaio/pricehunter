@@ -1,0 +1,306 @@
+{% extends "base.html" %}
+
+{% block title %}Impostazioni & Telegram • PriceHunter{% endblock %}
+
+{% block content %}
+<div class="max-w-4xl mx-auto space-y-8">
+
+    <div>
+        <h1 class="text-2xl font-bold tracking-tight text-white flex items-center gap-2">
+            <i class="fa-solid fa-sliders text-indigo-400"></i> Impostazioni & Canale Telegram
+        </h1>
+        <p class="text-sm text-slate-400 mt-1">
+            Configura le credenziali del bot Telegram per ricevere gli avvisi sui prezzi e gestisci la frequenza del crawler.
+        </p>
+    </div>
+
+    <!-- Settings Form -->
+    <form id="settingsForm" onsubmit="saveSettings(event)" class="space-y-6">
+        
+        <!-- Telegram Configuration Section -->
+        <div class="glass-card rounded-2xl p-6 space-y-5">
+            <div class="flex items-center justify-between pb-3 border-b border-slate-800">
+                <div class="flex items-center space-x-3">
+                    <div class="w-10 h-10 rounded-xl bg-sky-500/10 border border-sky-500/20 text-sky-400 flex items-center justify-center text-lg">
+                        <i class="fa-brands fa-telegram"></i>
+                    </div>
+                    <div>
+                        <h2 class="text-base font-bold text-white">Configurazione Notifiche Telegram</h2>
+                        <p class="text-xs text-slate-400">Ricevi notifiche istantanee quando un prezzo scende sotto la tua soglia.</p>
+                    </div>
+                </div>
+
+                <div class="flex items-center space-x-2">
+                    <label for="telegram_enabled" class="text-xs text-slate-300 font-medium">Abilita Notifiche</label>
+                    <input type="checkbox" id="telegram_enabled" name="telegram_enabled" {% if settings.telegram_enabled in ['1', 'true', 'True'] %}checked{% endif %} class="w-5 h-5 rounded text-indigo-600 bg-slate-800 border-slate-700 focus:ring-indigo-500">
+                </div>
+            </div>
+
+            <!-- Helpful Guide Accordion -->
+            <div class="p-4 rounded-xl bg-slate-800/60 border border-slate-700/60 text-xs text-slate-300 space-y-2">
+                <p class="font-bold text-indigo-300 flex items-center gap-1.5">
+                    <i class="fa-solid fa-circle-question"></i> Come ottenere Token e Chat ID in 2 minuti:
+                </p>
+                <ol class="list-decimal list-inside space-y-1 text-slate-400 pl-1">
+                    <li>Apri Telegram e cerca <strong class="text-slate-200">@BotFather</strong>. Invia <code class="text-indigo-300">/newbot</code> e segui le istruzioni per creare il bot e copiare il <strong class="text-slate-200">Token API</strong>.</li>
+                    <li>Avvia una conversazione con il tuo bot premendo <strong>Start</strong> (o inviagli un messaggio qualsiasi).</li>
+                    <li>Cerca su Telegram il bot <strong class="text-slate-200">@userinfobot</strong> e inviagli un messaggio per ottenere subito il tuo <strong class="text-slate-200">Id numerico (Chat ID)</strong>.</li>
+                </ol>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1.5">Telegram Bot Token *</label>
+                    <input type="text" id="telegram_bot_token" name="telegram_bot_token" value="{{ settings.telegram_bot_token or '' }}" placeholder="Es. 7123456789:AAHk..." class="w-full px-4 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-white placeholder-slate-500 text-xs font-mono focus:outline-none focus:border-indigo-500">
+                </div>
+
+                <div>
+                    <label class="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1.5">Telegram Chat ID *</label>
+                    <input type="text" id="telegram_chat_id" name="telegram_chat_id" value="{{ settings.telegram_chat_id or '' }}" placeholder="Es. 123456789" class="w-full px-4 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-white placeholder-slate-500 text-xs font-mono focus:outline-none focus:border-indigo-500">
+                </div>
+            </div>
+
+            <!-- Test Button -->
+            <div class="pt-2 flex items-center justify-between">
+                <span class="text-xs text-slate-500">Verifica subito che il bot riesca a scriverti su Telegram.</span>
+                <button type="button" onclick="testTelegram()" id="test-tg-btn" class="inline-flex items-center px-4 py-2 rounded-xl text-xs font-semibold bg-sky-500/20 hover:bg-sky-500/30 text-sky-300 border border-sky-500/30 transition-all">
+                    <i class="fa-solid fa-paper-plane mr-2"></i> Invia Messaggio di Test
+                </button>
+            </div>
+
+            <!-- Telegram Bot Interactive Commands Guide -->
+            <div class="p-4 rounded-xl bg-sky-950/40 border border-sky-500/20 text-xs text-slate-300 space-y-2.5">
+                <p class="font-bold text-sky-300 flex items-center gap-1.5">
+                    <i class="fa-solid fa-robot"></i> Comandi Telegram Interattivi Disponibili:
+                </p>
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-2 text-slate-300">
+                    <div class="p-2.5 rounded-lg bg-slate-900/60 border border-slate-800">
+                        <code class="text-sky-300 font-bold">/s</code> <span class="text-slate-400">oppure</span> <code class="text-sky-300 font-bold">/scan</code>
+                        <p class="text-[11px] text-slate-400 mt-0.5">Avvia la scansione immediata di tutti gli articoli e ti invia il riepilogo prezzi.</p>
+                    </div>
+                    <div class="p-2.5 rounded-lg bg-slate-900/60 border border-slate-800">
+                        <code class="text-emerald-300 font-bold">/a &lt;nome&gt; &lt;soglia&gt;</code>
+                        <p class="text-[11px] text-slate-400 mt-0.5">Aggiunge un articolo ed esegue subito la prima scansione (es: <code>/a sonoff zigbee dongle p 21</code>).</p>
+                    </div>
+                    <div class="p-2.5 rounded-lg bg-slate-900/60 border border-slate-800">
+                        <code class="text-indigo-300 font-bold">/list</code>
+                        <p class="text-[11px] text-slate-400 mt-0.5">Elenca tutti gli articoli monitorati e le migliori offerte attuali.</p>
+                    </div>
+                    <div class="p-2.5 rounded-lg bg-slate-900/60 border border-slate-800">
+                        <code class="text-purple-300 font-bold">/help</code>
+                        <p class="text-[11px] text-slate-400 mt-0.5">Mostra la guida all'uso dei comandi del bot.</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Crawler Automation Section -->
+        <div class="glass-card rounded-2xl p-6 space-y-4">
+            <div class="flex items-center justify-between pb-3 border-b border-slate-800">
+                <div class="flex items-center space-x-3">
+                    <div class="w-10 h-10 rounded-xl bg-purple-500/10 border border-purple-500/20 text-purple-400 flex items-center justify-center text-lg">
+                        <i class="fa-solid fa-clock"></i>
+                    </div>
+                    <div>
+                        <h2 class="text-base font-bold text-white">Automazione & Frequenza Controlli</h2>
+                        <p class="text-xs text-slate-400">Gestisci l'intervallo con cui il server controlla in autonomia i prezzi di tutti gli articoli.</p>
+                    </div>
+                </div>
+
+                <div class="flex items-center gap-2">
+                    {% if scheduler_info and scheduler_info.is_running %}
+                        <span class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+                            <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse mr-1.5"></span> Schedulatore Attivo
+                        </span>
+                    {% else %}
+                        <span class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold bg-slate-800 text-slate-400 border border-slate-700">
+                            <span class="w-2 h-2 rounded-full bg-slate-500 mr-1.5"></span> Non Attivo
+                        </span>
+                    {% endif %}
+                </div>
+            </div>
+
+            <!-- Scheduler Live Info -->
+            {% if scheduler_info %}
+            <div class="p-3.5 rounded-xl bg-slate-800/40 border border-slate-700/50 flex flex-wrap items-center justify-between gap-3 text-xs">
+                <div class="space-y-1">
+                    <p class="text-slate-400"><i class="fa-regular fa-calendar-check text-purple-400 mr-1"></i> Ultima esecuzione: <strong class="text-slate-200">{{ scheduler_info.last_run }}</strong></p>
+                    <p class="text-slate-400"><i class="fa-regular fa-clock text-indigo-400 mr-1"></i> Prossima scansione programmata: <strong class="text-slate-200">{{ scheduler_info.next_run or 'In programmazione...' }}</strong></p>
+                </div>
+                <button type="button" onclick="triggerScheduledNow()" id="sched-trigger-btn" class="inline-flex items-center px-3.5 py-2 rounded-xl text-xs font-semibold bg-purple-500/20 hover:bg-purple-500/30 text-purple-300 border border-purple-500/30 transition-all">
+                    <i class="fa-solid fa-play mr-1.5"></i> Esegui Scansione Schedulata Ora
+                </button>
+            </div>
+            {% endif %}
+
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1.5">Intervallo Scansione Schedulata (Minuti)</label>
+                    <select id="scrape_interval_minutes" name="scrape_interval_minutes" class="w-full px-4 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-white text-xs focus:outline-none focus:border-indigo-500">
+                        <option value="15" {% if settings.scrape_interval_minutes == '15' %}selected{% endif %}>Ogni 15 minuti</option>
+                        <option value="30" {% if settings.scrape_interval_minutes == '30' %}selected{% endif %}>Ogni 30 minuti</option>
+                        <option value="60" {% if settings.scrape_interval_minutes in ['60', None, ''] %}selected{% endif %}>Ogni 1 ora (Consigliato)</option>
+                        <option value="180" {% if settings.scrape_interval_minutes == '180' %}selected{% endif %}>Ogni 3 ore</option>
+                        <option value="360" {% if settings.scrape_interval_minutes == '360' %}selected{% endif %}>Ogni 6 ore</option>
+                        <option value="720" {% if settings.scrape_interval_minutes == '720' %}selected{% endif %}>Ogni 12 ore</option>
+                        <option value="1440" {% if settings.scrape_interval_minutes == '1440' %}selected{% endif %}>Una volta al giorno (24 ore)</option>
+                    </select>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1.5">Proxy HTTP/SOCKS5 (Opzionale)</label>
+                    <input type="text" id="proxy_url" name="proxy_url" value="{{ settings.proxy_url or '' }}" placeholder="Es. http://utente:password@host:porta" class="w-full px-4 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-white placeholder-slate-500 text-xs font-mono focus:outline-none focus:border-indigo-500">
+                    <p class="text-[11px] text-slate-500 mt-1">Utile se desideri instradare il crawling tramite proxy residenziali per Darty/Akamai.</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Submit Button -->
+        <div class="flex justify-end">
+            <button type="submit" id="saveBtn" class="inline-flex items-center px-6 py-2.5 rounded-xl text-sm font-semibold bg-indigo-600 hover:bg-indigo-500 text-white shadow-lg shadow-indigo-600/30 transition-all">
+                <i class="fa-solid fa-floppy-disk mr-2"></i> Salva Impostazioni
+            </button>
+        </div>
+
+    </form>
+
+    <!-- Recent Alert Logs -->
+    <div class="glass-card rounded-2xl p-6">
+        <h3 class="text-base font-bold text-white mb-4 flex items-center gap-2">
+            <i class="fa-solid fa-list-ul text-indigo-400"></i> Registro Ultime Notifiche Inviate
+        </h3>
+        {% if alerts %}
+        <div class="overflow-x-auto">
+            <table class="w-full text-left text-xs">
+                <thead>
+                    <tr class="border-b border-slate-800 text-slate-400 uppercase tracking-wider text-[11px]">
+                        <th class="pb-3 font-semibold">Data / Ora</th>
+                        <th class="pb-3 font-semibold">Articolo</th>
+                        <th class="pb-3 font-semibold">Prezzo</th>
+                        <th class="pb-3 font-semibold">Store</th>
+                        <th class="pb-3 font-semibold">Stato</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-800/60">
+                    {% for a in alerts %}
+                    <tr class="hover:bg-slate-800/30">
+                        <td class="py-2.5 text-slate-400">{{ a.sent_at }}</td>
+                        <td class="py-2.5 font-medium text-slate-200">{{ a.item_query or ('Item #' ~ a.item_id) }}</td>
+                        <td class="py-2.5 font-bold text-emerald-400">{{ "%.2f"|format(a.price) }} €</td>
+                        <td class="py-2.5 text-slate-300">{{ a.store }}</td>
+                        <td class="py-2.5">
+                            {% if a.status == 'success' %}
+                                <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+                                    Consegnato
+                                </span>
+                            {% else %}
+                                <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-rose-500/20 text-rose-300 border border-rose-500/30" title="{{ a.status }}">
+                                    Errore
+                                </span>
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+            <p class="text-xs text-slate-400 text-center py-4">Nessun alert inviato finora nel registro.</p>
+        {% endif %}
+    </div>
+
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    async function saveSettings(e) {
+        e.preventDefault();
+        const btn = document.getElementById('saveBtn');
+        btn.disabled = true;
+        btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin mr-2"></i> Salvataggio...';
+
+        const payload = {
+            telegram_bot_token: document.getElementById('telegram_bot_token').value.trim(),
+            telegram_chat_id: document.getElementById('telegram_chat_id').value.trim(),
+            telegram_enabled: document.getElementById('telegram_enabled').checked ? '1' : '0',
+            scrape_interval_minutes: document.getElementById('scrape_interval_minutes').value,
+            proxy_url: document.getElementById('proxy_url').value.trim()
+        };
+
+        try {
+            const res = await fetch('/api/settings', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            });
+            const data = await res.json();
+            if (res.ok && data.success) {
+                showToast('Impostazioni salvate con successo!', 'success');
+            } else {
+                showToast(data.error || 'Errore nel salvataggio', 'error');
+            }
+        } catch (err) {
+            showToast('Errore di comunicazione: ' + err, 'error');
+        } finally {
+            btn.disabled = false;
+            btn.innerHTML = '<i class="fa-solid fa-floppy-disk mr-2"></i> Salva Impostazioni';
+        }
+    }
+
+    async function testTelegram() {
+        const btn = document.getElementById('test-tg-btn');
+        const token = document.getElementById('telegram_bot_token').value.trim();
+        const chat_id = document.getElementById('telegram_chat_id').value.trim();
+
+        if (!token || !chat_id) {
+            showToast('Inserisci prima sia il Token Bot che il Chat ID per testare.', 'warning');
+            return;
+        }
+
+        btn.disabled = true;
+        btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin mr-2"></i> Invio test...';
+
+        try {
+            const res = await fetch('/api/telegram/test', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ token: token, chat_id: chat_id })
+            });
+            const data = await res.json();
+            if (res.ok && data.success) {
+                showToast('Messaggio inviato con successo su Telegram!', 'success');
+            } else {
+                showToast(data.error || 'Errore invio Telegram', 'error');
+            }
+        } catch (err) {
+            showToast('Errore di rete: ' + err, 'error');
+        } finally {
+            btn.disabled = false;
+            btn.innerHTML = '<i class="fa-solid fa-paper-plane mr-2"></i> Invia Messaggio di Test';
+        }
+    }
+
+    async function triggerScheduledNow() {
+        const btn = document.getElementById('sched-trigger-btn');
+        btn.disabled = true;
+        btn.innerHTML = '<i class="fa-solid fa-circle-notch fa-spin mr-1.5"></i> Avvio...';
+        try {
+            const res = await fetch('/api/scheduler/trigger', { method: 'POST' });
+            const data = await res.json();
+            if (res.ok && data.success) {
+                showToast(data.message || 'Scansione programmata avviata!', 'success');
+            } else {
+                showToast(data.error || 'Errore avvio scansione', 'error');
+            }
+        } catch (err) {
+            showToast('Errore di comunicazione: ' + err, 'error');
+        } finally {
+            setTimeout(() => {
+                btn.disabled = false;
+                btn.innerHTML = '<i class="fa-solid fa-play mr-1.5"></i> Esegui Scansione Schedulata Ora';
+            }, 2000);
+        }
+    }
+</script>
+{% endblock %}
