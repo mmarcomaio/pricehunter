@@ -143,6 +143,44 @@ class TestScrapersIntegration(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(res["price"], 99.99, "Coupon should discount price from 109.99€ to 99.99€")
         self.assertIn("B0CF8R2P24", res["url"])
 
+    async def test_amazon_fr_sonoff_4pack_vs_single_sensor(self):
+        """
+        Verify that searching for 'sonoff senseguard gen2 4' selects the 4-pack (Lot de 4 at 27.17€)
+        and does NOT match the single sensor (14.08€) whose rating is '4,0 sur 5 étoiles'.
+        """
+        mock_html = """
+        <!DOCTYPE html>
+        <html>
+        <head><meta charset="utf-8"><title>Amazon.fr : sonoff senseguard gen2 4</title></head>
+        <body>
+            <div id="nav-global-location-slot">Livrer à: 75001</div>
+            <!-- Card 0: 4-Pack (27.17€) with 'Lot de 4 capteurs' -->
+            <div data-component-type="s-search-result" data-asin="B0GKFB66JZ">
+                <h2><a href="/dp/B0GKFB66JZ"><span>SONOFF SenseGuard DW Gen2 Zigbee Lot de 4 capteurs de fenêtre</span></a></h2>
+                <div class="a-price"><span class="a-offscreen">27,17 €</span></div>
+            </div>
+            <!-- Card 1: Single sensor (14.08€) with star ratings '4,0 sur 5 étoiles (72)' -->
+            <div data-component-type="s-search-result" data-asin="B0GKFB3XCL">
+                <h2><a href="/dp/B0GKFB3XCL"><span>SONOFF SenseGuard DW Gen2 Zigbee Capteur de fenêtre avec alarme sabotage</span></a></h2>
+                <div class="a-section a-spacing-none a-spacing-top-micro">
+                    <span class="a-icon-alt">4,0 sur 5 étoiles</span>
+                    <span>(72)</span>
+                </div>
+                <div class="a-price"><span class="a-offscreen">14,08 €</span></div>
+            </div>
+        </body>
+        </html>
+        """
+        await self.page.route("**/*", self._mock_route(mock_html))
+
+        scraper = AmazonScraper("amazon.fr", "Amazon.fr")
+        res = await scraper.scrape("sonoff senseguard gen2 4", self.page, target_price=28.0)
+
+        self.assertTrue(res["available"], f"Scraper should find available item: {res}")
+        self.assertEqual(res["price"], 27.17, "Should select the 4-pack at 27.17€, not the single sensor at 14.08€")
+        self.assertIn("B0GKFB66JZ", res["url"])
+        self.assertIn("Lot de 4", res["title"])
+
     async def test_amazon_captcha_handling(self):
         """
         Verify that AmazonScraper gracefully reports Captcha when Amazon returns Robot Check.

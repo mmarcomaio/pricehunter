@@ -213,8 +213,18 @@ class AmazonScraper(BaseScraper):
                 sub_text = await item.evaluate('''e => {
                     const h2 = e.querySelector("h2");
                     if (!h2) return "";
-                    const snippet = e.querySelector(".a-section.a-spacing-none.a-spacing-top-micro, [data-cy='title-recipe'] + div, div:has(> span.a-size-base.a-color-secondary)");
-                    if (snippet) return snippet.innerText.trim();
+                    const candidates = Array.from(e.querySelectorAll(".a-section.a-spacing-none.a-spacing-top-micro, div:has(> span.a-size-base.a-color-secondary)"));
+                    for (const c of candidates) {
+                        if (c.querySelector("[class*='star'], [class*='review'], [class*='icon-star']")) continue;
+                        const txt = c.innerText.trim();
+                        if (/\\b\\d[,.]\\d\\s*(sur|out of|su|von|de)\\s*5\\b/i.test(txt)) continue;
+                        if (/^\\(?\\d+([kK]|\\+)?\\)?$/.test(txt)) continue;
+                        if (c.querySelector(".a-price, [class*='price']") || txt.includes("€") || /(ancien|list price|mediano|prix de|rabais)/i.test(txt)) continue;
+                        if (/(sponsoris|sponsored|adholder|avis|achet[eé]s?|bought|livraison|delivery|spedizione|versand|env[ií]o)/i.test(txt)) continue;
+                        if (txt.length >= 8) {
+                            return txt;
+                        }
+                    }
                     return "";
                 }''')
                 full_title = f"{title} {sub_text}".strip() if sub_text else title
@@ -225,13 +235,13 @@ class AmazonScraper(BaseScraper):
 
                 link_el = await item.query_selector("a:has(h2), h2 a, a.s-no-outline, a[href*='/dp/']")
                 item_href = await link_el.get_attribute("href") if link_el else ""
-                if item_href:
+                if asin:
+                    item_href = f"https://www.{self.domain}/dp/{asin}"
+                elif item_href:
                     if not item_href.startswith("http"):
                         item_href = f"https://www.{self.domain}{item_href}"
                     if "/dp/" in item_href:
                         item_href = item_href.split("?")[0]
-                elif asin:
-                    item_href = f"https://www.{self.domain}/dp/{asin}"
 
                 img_el = await item.query_selector("img.s-image, img")
                 img_src = await img_el.get_attribute("src") if img_el else ""
