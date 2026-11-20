@@ -198,6 +198,22 @@ class TestCandidateEvaluation(unittest.TestCase):
 
     # --- Target Price Sanity Filter ---
 
+    def test_battery_features_vs_replacement_batteries(self):
+        query = "iphone 18 pro 256"
+
+        # German Amazon snippet mentioning all-day battery life ("Batterie für den ganzen Tag")
+        de_title = (
+            'Apple iPhone 18 Pro (256 GB) - Schwarz 6,3" Super Retina XDR Display mit ProMotion, '
+            'Batterie für den ganzen Tag, 48 MP Fusion Hauptkamera mit variabler Blende'
+        )
+        score_phone = evaluate_candidate(query, de_title, price=1447.0, target_price=1200.0)
+        self.assertGreater(score_phone, 0, "Phone mentioning 'Batterie für den ganzen Tag' must be accepted!")
+
+        # Replacement battery accessory must be rejected
+        battery_acc = "Batteria per iPhone 18 Pro 3500mAh ricambio"
+        score_acc = evaluate_candidate(query, battery_acc, price=30.0, target_price=1200.0)
+        self.assertEqual(score_acc, -1.0, "Replacement battery accessory must be rejected")
+
     def test_target_price_sanity_safeguard(self):
         query = "iphone 18 pro 256"
         title = "Apple iPhone 18 Pro de 256 GB: Titanio"

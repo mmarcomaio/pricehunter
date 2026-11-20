@@ -45,6 +45,21 @@ class TestPriceParser(unittest.TestCase):
                 val = parse_price(raw)
                 self.assertAlmostEqual(val, expected, places=2)
 
+    def test_space_thousands_separator_formats(self):
+        cases = [
+            ("1 479,00 €", 1479.00),
+            ("1\u202f479,00 €", 1479.00),
+            ("1 279€", 1279.00),
+            ("1 279 €", 1279.00),
+            ("2 979,00 €", 2979.00),
+            ("1 099,00 €", 1099.00),
+            ("1 384,65€", 1384.65),
+        ]
+        for raw, expected in cases:
+            with self.subTest(raw=raw):
+                val = parse_price(raw)
+                self.assertAlmostEqual(val, expected, places=2)
+
     def test_invalid_and_empty_formats(self):
         cases = [
             "",

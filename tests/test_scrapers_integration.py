@@ -181,6 +181,63 @@ class TestScrapersIntegration(unittest.IsolatedAsyncioTestCase):
         self.assertIn("B0GKFB66JZ", res["url"])
         self.assertIn("Lot de 4", res["title"])
 
+    async def test_amazon_fr_iphone_18_pro_space_thousands_separator(self):
+        """
+        Verify that Amazon.fr extracts 'Apple iPhone 18 Pro 256 Go' priced with space thousands
+        separator ('1 479,00 €' or '1\u202f479,00 €') accurately as 1479.00€.
+        """
+        mock_html = """
+        <!DOCTYPE html>
+        <html>
+        <head><meta charset="utf-8"><title>Amazon.fr : iphone 18 pro 256</title></head>
+        <body>
+            <div id="nav-global-location-slot">Livrer à: 75001</div>
+            <div data-component-type="s-search-result" data-asin="B0HJB51CT9">
+                <h2><a href="/dp/B0HJB51CT9"><span>Apple iPhone 18 Pro 256 Go - Bourgogne</span></a></h2>
+                <div class="a-price"><span class="a-offscreen">1 479,00 €</span></div>
+            </div>
+        </body>
+        </html>
+        """
+        await self.page.route("**/*", self._mock_route(mock_html))
+
+        scraper = AmazonScraper("amazon.fr", "Amazon.fr")
+        res = await scraper.scrape("iphone 18 pro 256", self.page, target_price=1200.0)
+
+        self.assertTrue(res["available"], f"Should find iPhone 18 Pro: {res}")
+        self.assertEqual(res["price"], 1479.00)
+        self.assertIn("B0HJB51CT9", res["url"])
+
+    async def test_amazon_de_iphone_18_pro_with_battery_feature(self):
+        """
+        Verify that Amazon.de extracts 'Apple iPhone 18 Pro (256 GB) - Schwarz' even when
+        the subtitle mentions all-day battery life ('Batterie für den ganzen Tag').
+        """
+        mock_html = """
+        <!DOCTYPE html>
+        <html>
+        <head><meta charset="utf-8"><title>Amazon.de : iphone 18 pro 256</title></head>
+        <body>
+            <div id="nav-global-location-slot">Liefern nach: 10115</div>
+            <div data-component-type="s-search-result" data-asin="B0HJBC3TDH">
+                <h2><a href="/dp/B0HJBC3TDH"><span>Apple iPhone 18 Pro (256 GB) - Schwarz</span></a></h2>
+                <div class="a-section a-spacing-none a-spacing-top-micro">
+                    <span>6,3" Super Retina XDR Display mit ProMotion, Batterie für den ganzen Tag, 48 MP Fusion Hauptkamera mit variabler Blende</span>
+                </div>
+                <div class="a-price"><span class="a-offscreen">1.447,00 €</span></div>
+            </div>
+        </body>
+        </html>
+        """
+        await self.page.route("**/*", self._mock_route(mock_html))
+
+        scraper = AmazonScraper("amazon.de", "Amazon.de")
+        res = await scraper.scrape("iphone 18 pro 256", self.page, target_price=1200.0)
+
+        self.assertTrue(res["available"], f"Should find iPhone 18 Pro on Amazon.de: {res}")
+        self.assertEqual(res["price"], 1447.00)
+        self.assertIn("B0HJBC3TDH", res["url"])
+
     async def test_amazon_captcha_handling(self):
         """
         Verify that AmazonScraper gracefully reports Captcha when Amazon returns Robot Check.
@@ -274,6 +331,44 @@ class TestScrapersIntegration(unittest.IsolatedAsyncioTestCase):
 
         self.assertFalse(res["available"])
         self.assertIn("nessun prodotto valido", res["error_message"].lower())
+
+    async def test_dealabs_iphone_18_pro_space_thousands_separator(self):
+        """
+        Verify that Dealabs extracts '[Clients Red by SFR] Smartphone 6,3" Apple iPhone 18 Pro - 12/256 Go'
+        priced with space separator ('1 279€') accurately as 1279.00€.
+        """
+        mock_html = """
+        <!DOCTYPE html>
+        <html>
+        <head><meta charset="utf-8"><title>Résultats de recherche pour "iphone 18 pro 256"</title></head>
+        <body>
+            <div class="threadListCard thread-clickRoot">
+                <span class="size--all-s">Posté il y a 2 j.</span>
+                <strong class="thread-title">
+                    <a href="https://www.dealabs.com/bons-plans/iphone-18-pro-256">[Clients Red by SFR] Smartphone 6,3" Apple iPhone 18 Pro - 12/256 Go, 3 Coloris (Via 200€ d'ODR sur Facture)</a>
+                </strong>
+                <span class="thread-price">1 279€</span>
+                <span class="text--color-greyShade">Dispo. chez RED by SFR</span>
+            </div>
+            <!-- Pro Max deal that must be rejected for 'iphone 18 pro' -->
+            <div class="threadListCard thread-clickRoot">
+                <span class="size--all-s">Posté il y a 4 j.</span>
+                <strong class="thread-title">
+                    <a href="https://www.dealabs.com/bons-plans/iphone-18-pro-max">Smartphone 6.9" Apple iPhone 18 Pro Max - 5G, 12 Go RAM, 256 Go</a>
+                </strong>
+                <span class="thread-price">1 384,65€</span>
+            </div>
+        </body>
+        </html>
+        """
+        await self.page.route("**/*", self._mock_route(mock_html))
+
+        scraper = DealabsScraper()
+        res = await scraper.scrape("iphone 18 pro 256", self.page, target_price=1200.0)
+
+        self.assertTrue(res["available"], f"Should find iPhone 18 Pro on Dealabs: {res}")
+        self.assertEqual(res["price"], 1279.00)
+        self.assertIn("iphone-18-pro-256", res["url"])
 
     async def test_dealabs_cloudflare_handling(self):
         """

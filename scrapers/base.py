@@ -20,7 +20,8 @@ UNWANTED_ACCESSORY_PATTERNS = [
     r"\b(protection|pellicola|verre\s+tremp[eé]|panzerglas|screen\s+protector)\b",
     r"\b(steckdose|prise|presa|smart\s*plug|relais)\b",
     r"\b(skin|autocollant|adesivo|sticker)\b",
-    r"\b(batterie|batteria|battery|akku)\b",
+    r"\b(ersatzakku|batteria\s+di\s+ricambio|batterie\s+de\s+remplacement|replacement\s+battery)\b",
+    r"\b(batteria\s+per|batterie\s+pour|battery\s+for|akku\s+f[uü]r)\s+(?!den\s+ganzen\b|la\s+giornata\b|la\s+journ[eé]e\b)",
 ]
 
 # Multilingual Refurbished / Reconditioned / Used patterns
@@ -60,9 +61,12 @@ def parse_price(raw_text: str) -> Optional[float]:
     if not raw_text:
         return None
         
-    text = raw_text.replace("\xa0", " ").strip()
+    text = raw_text.replace("\xa0", " ").replace("\u202f", " ").replace("&nbsp;", " ").strip()
     if re.search(r"-\s*\d", text):
         return None
+
+    # Support European thousands separators with space/narrow space (e.g. "1 479,00", "1 279€", "2 979,00 €")
+    text = re.sub(r'(?<=\d)\s+(?=\d{3}(?:\b|[.,]))', '', text)
 
     pattern = r"(\d{1,3}(?:[.,]\d{3})+(?:[.,]\d{1,2})?|\d+(?:[.,]\d{1,2})?)"
     match = re.search(pattern, text)
