@@ -170,7 +170,7 @@
 
                         <!-- Center: Best Price Found Indicator -->
                         <div class="flex items-center gap-4 bg-slate-800/60 p-4 rounded-xl border border-slate-700/50 min-w-[260px]">
-                            <div class="space-y-1 flex-1">
+                            <div id="item-center-{{ item.id }}" class="space-y-1 flex-1">
                                 <p class="text-xs text-slate-400 uppercase font-medium">Miglior Prezzo Trovato</p>
                                 {% if item.best_price %}
                                     <div class="flex items-baseline gap-2">
@@ -190,8 +190,7 @@
                                             +{{ "%.2f"|format(item.best_price - item.target_price) }} € sopra la tua soglia
                                         </p>
                                     {% endif %}
-                                <div id="item-center-{{ item.id }}">
-                                {% if item.status == 'scraping' %}
+                                {% elif item.status == 'scraping' %}
                                     <div class="space-y-1">
                                         <p class="text-xs text-indigo-300 font-semibold flex items-center gap-1.5 animate-pulse">
                                             <i class="fa-solid fa-spinner fa-spin"></i> Scansione store in corso...
@@ -210,7 +209,6 @@
                                 {% else %}
                                     <p class="text-sm text-slate-400 italic">Non ancora scansionato</p>
                                 {% endif %}
-                                </div>
                             </div>
                             {% if item.best_url %}
                                 <a href="{{ item.best_url }}" target="_blank" rel="noopener noreferrer" class="p-2.5 rounded-lg bg-indigo-600/30 hover:bg-indigo-600 text-indigo-200 hover:text-white transition-colors" title="Apri offerta">

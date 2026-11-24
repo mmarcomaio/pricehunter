@@ -155,6 +155,19 @@ class TestScrapingQueue(unittest.TestCase):
         self.assertTrue(data.get("success"))
         self.assertIn("coda", data.get("message", "").lower())
 
+    def test_render_index_and_detail_templates(self):
+        """Ensure Jinja2 templates index.html and item_detail.html compile and render properly."""
+        item_id = add_item("template test item", 499.0, status="queued")
+        self.test_item_ids.append(item_id)
+
+        resp_index = self.client.get("/")
+        self.assertEqual(resp_index.status_code, 200)
+        self.assertIn(b"template test item", resp_index.data)
+
+        resp_detail = self.client.get(f"/item/{item_id}")
+        self.assertEqual(resp_detail.status_code, 200)
+        self.assertIn(b"template test item", resp_detail.data)
+
 
 if __name__ == "__main__":
     unittest.main()
