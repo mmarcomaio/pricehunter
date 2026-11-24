@@ -128,6 +128,35 @@ class TestTelegramAndScheduler(unittest.TestCase):
         finally:
             stop_scheduler()
 
+    def test_telegram_listener_enabled_flag(self):
+        import os
+        from notifier import is_telegram_listener_enabled, start_telegram_bot, stop_telegram_bot
+
+        orig = os.environ.get("TELEGRAM_BOT_LISTENER")
+        try:
+            # 1. Disabled scenarios
+            for val in ["0", "false", "no", "off"]:
+                os.environ["TELEGRAM_BOT_LISTENER"] = val
+                self.assertFalse(is_telegram_listener_enabled(), f"Expected disabled for {val}")
+
+            # 2. Enabled scenarios
+            for val in ["1", "true", "yes", "on"]:
+                os.environ["TELEGRAM_BOT_LISTENER"] = val
+                self.assertTrue(is_telegram_listener_enabled(), f"Expected enabled for {val}")
+
+            # 3. Test start_telegram_bot does not run when disabled
+            stop_telegram_bot()
+            os.environ["TELEGRAM_BOT_LISTENER"] = "0"
+            start_telegram_bot()
+            import notifier
+            self.assertFalse(notifier._bot_running, "Bot should not start when TELEGRAM_BOT_LISTENER=0")
+        finally:
+            if orig is not None:
+                os.environ["TELEGRAM_BOT_LISTENER"] = orig
+            else:
+                os.environ.pop("TELEGRAM_BOT_LISTENER", None)
+            stop_telegram_bot()
+
 
 if __name__ == "__main__":
     unittest.main()

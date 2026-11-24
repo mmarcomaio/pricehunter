@@ -1,3 +1,4 @@
+import os
 import re
 import html
 import time
@@ -10,6 +11,15 @@ from database import get_setting, set_setting, log_alert, record_alert_sent
 _bot_running = False
 _bot_thread = None
 _bot_lock = threading.Lock()
+
+def is_telegram_listener_enabled() -> bool:
+    """
+    Checks whether the background getUpdates polling listener should run.
+    Can be disabled via environment variable TELEGRAM_BOT_LISTENER=0
+    (useful when testing locally to avoid HTTP 409 conflicts with a deployed Docker instance).
+    """
+    env_val = os.getenv("TELEGRAM_BOT_LISTENER", "1").strip().lower()
+    return env_val not in ("0", "false", "no", "off")
 
 def get_telegram_config() -> Tuple[str, str, bool]:
     token = get_setting("telegram_bot_token", "").strip()
@@ -362,6 +372,7 @@ def process_telegram_message(message: dict):
 def _telegram_polling_worker():
     global _bot_running
     offset = None
+    conflict_count = 0
     print("[Telegram Bot] Listener comandi avviato in background.")
 
     while _bot_running:
@@ -378,6 +389,7 @@ def _telegram_polling_worker():
 
             resp = requests.get(url, params=params, timeout=25)
             if resp.status_code == 200:
+                conflict_count = 0
                 data = resp.json()
                 if data.get("ok"):
                     for update in data.get("result", []):
@@ -389,8 +401,10 @@ def _telegram_polling_worker():
                             except Exception as e:
                                 print(f"[Telegram Bot] Errore elaborazione comando: {e}")
             elif resp.status_code == 409:
-                print("[Telegram Bot] Avviso 409: Conflitto con un'altra istanza bot. Riprovo tra 5s...")
-                time.sleep(5)
+                conflict_count += 1
+                backoff = min(60, 10 * conflict_count)
+                print(f"[Telegram Bot] Avviso 409: Conflitto con un'altra istanza bot. Riprovo tra {backoff}s...")
+                time.sleep(backoff)
             elif resp.status_code in (401, 404):
                 print(f"[Telegram Bot] Errore {resp.status_code}: Token Telegram non valido.")
                 time.sleep(15)
@@ -408,6 +422,10 @@ def _telegram_polling_worker():
 
 def start_telegram_bot():
     global _bot_running, _bot_thread
+    if not is_telegram_listener_enabled():
+        print("[Telegram Bot] Listener comandi disabilitato da configurazione (TELEGRAM_BOT_LISTENER=0).")
+        return
+
     with _bot_lock:
         if not _bot_running:
             _bot_running = True
