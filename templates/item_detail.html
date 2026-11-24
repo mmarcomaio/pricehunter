@@ -15,6 +15,17 @@
             </div>
             <h1 class="text-2xl font-bold text-white flex items-center gap-3">
                 <span>{{ item.query }}</span>
+                {% if item.status == 'scraping' %}
+                    <span id="detail-status-badge" class="px-3 py-1 rounded-full text-xs font-semibold bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 animate-pulse">
+                        <i class="fa-solid fa-circle-notch fa-spin mr-1 text-indigo-400"></i> Scansione in corso...
+                    </span>
+                {% elif item.status == 'queued' %}
+                    <span id="detail-status-badge" class="px-3 py-1 rounded-full text-xs font-semibold bg-amber-500/20 text-amber-300 border border-amber-500/30 animate-pulse">
+                        <i class="fa-solid fa-clock mr-1 text-amber-400"></i> In coda per scansione...
+                    </span>
+                {% else %}
+                    <span id="detail-status-badge" class="hidden"></span>
+                {% endif %}
                 {% if item.best_price and item.target_price and item.best_price <= item.target_price %}
                     <span class="px-3 py-1 rounded-full text-xs font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
                         <i class="fa-solid fa-fire text-amber-400 mr-1"></i> Sotto Soglia
@@ -40,9 +51,19 @@
                 <span class="text-slate-500">Soglia Desiderata:</span>
                 <strong class="text-emerald-400 text-sm ml-1">{{ "%.2f"|format(item.target_price) }} €</strong>
             </div>
-            <button onclick="scrapeCurrentItem({{ item.id }})" id="detail-scrape-btn" class="inline-flex items-center px-4 py-2 rounded-xl text-sm font-semibold bg-indigo-600 hover:bg-indigo-500 text-white shadow-lg shadow-indigo-600/30 transition-all">
-                <i class="fa-solid fa-arrows-rotate mr-2"></i> Scansiona Ora
-            </button>
+            {% if item.status == 'scraping' %}
+                <button disabled id="detail-scrape-btn" class="inline-flex items-center px-4 py-2 rounded-xl text-sm font-semibold bg-indigo-600/20 text-indigo-300 border border-indigo-500/30 cursor-not-allowed">
+                    <i class="fa-solid fa-circle-notch fa-spin mr-2"></i> Scansione in corso...
+                </button>
+            {% elif item.status == 'queued' %}
+                <button disabled id="detail-scrape-btn" class="inline-flex items-center px-4 py-2 rounded-xl text-sm font-semibold bg-amber-600/20 text-amber-300 border border-amber-500/30 cursor-not-allowed">
+                    <i class="fa-solid fa-clock mr-2"></i> In coda...
+                </button>
+            {% else %}
+                <button onclick="scrapeCurrentItem({{ item.id }})" id="detail-scrape-btn" class="inline-flex items-center px-4 py-2 rounded-xl text-sm font-semibold bg-indigo-600 hover:bg-indigo-500 text-white shadow-lg shadow-indigo-600/30 transition-all">
+                    <i class="fa-solid fa-arrows-rotate mr-2"></i> Scansiona Ora
+                </button>
+            {% endif %}
         </div>
     </div>
 
@@ -364,31 +385,64 @@
     }
 
     let isPollingDetailStatus = false;
+    let wasDetailActiveOrQueued = {% if item.status in ['scraping', 'queued'] %}true{% else %}false{% endif %};
+
+    function updateDetailDom(data) {
+        if (!data) return;
+        const itemId = {{ item.id }};
+        const isCurrent = (data.current_item_id === itemId);
+        const isQueued = (data.queued_item_ids || []).includes(itemId);
+        const badge = document.getElementById('detail-status-badge');
+        const btn = document.getElementById('detail-scrape-btn');
+
+        if (isCurrent) {
+            wasDetailActiveOrQueued = true;
+            if (badge) {
+                badge.className = "px-3 py-1 rounded-full text-xs font-semibold bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 animate-pulse";
+                badge.innerHTML = `<i class="fa-solid fa-circle-notch fa-spin mr-1 text-indigo-400"></i> Scansione in corso (${data.current_task || 'Confronto store...'})`;
+            }
+            if (btn) {
+                btn.disabled = true;
+                btn.className = "inline-flex items-center px-4 py-2 rounded-xl text-sm font-semibold bg-indigo-600/20 text-indigo-300 border border-indigo-500/30 cursor-not-allowed";
+                btn.innerHTML = `<i class="fa-solid fa-circle-notch fa-spin mr-2"></i> Scansione in corso...`;
+            }
+        } else if (isQueued) {
+            wasDetailActiveOrQueued = true;
+            if (badge) {
+                badge.className = "px-3 py-1 rounded-full text-xs font-semibold bg-amber-500/20 text-amber-300 border border-amber-500/30 animate-pulse";
+                badge.innerHTML = `<i class="fa-solid fa-clock mr-1 text-amber-400"></i> In coda per scansione...`;
+            }
+            if (btn) {
+                btn.disabled = true;
+                btn.className = "inline-flex items-center px-4 py-2 rounded-xl text-sm font-semibold bg-amber-600/20 text-amber-300 border border-amber-500/30 cursor-not-allowed";
+                btn.innerHTML = `<i class="fa-solid fa-clock mr-2"></i> In coda...`;
+            }
+        } else if (wasDetailActiveOrQueued) {
+            // L'articolo ha completato la scansione! Ricarica subito per mostrare i nuovi risultati
+            window.location.reload();
+        }
+    }
+
     function startDetailStatusPolling() {
         if (isPollingDetailStatus) return;
         isPollingDetailStatus = true;
-        let wasScraping = false;
 
         const pollInterval = setInterval(async () => {
             try {
                 const res = await fetch('/api/status');
                 const data = await res.json();
-                const isBusy = data && (data.is_scraping || (data.queued_count && data.queued_count > 0));
-                if (isBusy) {
-                    wasScraping = true;
-                } else if (wasScraping) {
-                    clearInterval(pollInterval);
-                    isPollingDetailStatus = false;
-                    window.location.reload();
-                } else {
-                    clearInterval(pollInterval);
-                    isPollingDetailStatus = false;
+                if (data) {
+                    updateDetailDom(data);
                 }
             } catch (e) {
                 // Ignore network error on poll
             }
-        }, 2000);
+        }, 1500);
     }
+
+    document.addEventListener('DOMContentLoaded', () => {
+        startDetailStatusPolling();
+    });
 
     async function scrapeCurrentItem(id) {
         const btn = document.getElementById('detail-scrape-btn');

@@ -13,21 +13,12 @@ class TestScrapingQueue(unittest.TestCase):
     def setUp(self):
         self.test_item_ids = []
         self.client = app.test_client()
-        # Drain any residual jobs from queue before test
-        while not _scraping_queue.empty():
-            try:
-                _scraping_queue.get_nowait()
-                _scraping_queue.task_done()
-            except Exception:
-                pass
-        with _queue_lock:
-            _enqueued_items.clear()
 
+        # Start mocking before touching queue
         self.scrape_patcher = patch("scrapers.manager.run_sync_scrape_item", return_value={"success": True})
         self.mock_scrape = self.scrape_patcher.start()
 
-    def tearDown(self):
-        self.scrape_patcher.stop()
+        # Drain any residual jobs from queue while patched
         while not _scraping_queue.empty():
             try:
                 _scraping_queue.get_nowait()
@@ -36,6 +27,26 @@ class TestScrapingQueue(unittest.TestCase):
                 pass
         with _queue_lock:
             _enqueued_items.clear()
+
+    def tearDown(self):
+        # Drain queue while still patched so worker never runs unmocked Playwright
+        while not _scraping_queue.empty():
+            try:
+                _scraping_queue.get_nowait()
+                _scraping_queue.task_done()
+            except Exception:
+                pass
+        with _queue_lock:
+            _enqueued_items.clear()
+
+        deadline = time.time() + 2.0
+        while time.time() < deadline:
+            status = get_scraping_status()
+            if not status["is_scraping"]:
+                break
+            time.sleep(0.02)
+
+        self.scrape_patcher.stop()
 
         for i_id in self.test_item_ids:
             try:
@@ -61,7 +72,7 @@ class TestScrapingQueue(unittest.TestCase):
         item_id = add_item("test dedup item", 250.0, status="pending")
         self.test_item_ids.append(item_id)
 
-        self.mock_scrape.side_effect = lambda x: time.sleep(0.3)
+        self.mock_scrape.side_effect = lambda x: time.sleep(0.2)
 
         # First enqueue
         res1 = enqueue_item_scrape(item_id)

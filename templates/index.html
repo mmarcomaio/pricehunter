@@ -118,6 +118,7 @@
                                 <h3 class="text-lg font-bold text-white hover:text-indigo-400 transition-colors">
                                     <a href="/item/{{ item.id }}">{{ item.query }}</a>
                                 </h3>
+                                <span id="item-badge-{{ item.id }}" class="inline-flex items-center">
                                 {% if item.best_price and item.target_price and item.best_price <= item.target_price %}
                                     <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
                                         <i class="fa-solid fa-fire mr-1 text-amber-400"></i> OFFERTA SOTTO SOGLIA
@@ -139,6 +140,7 @@
                                         <i class="fa-solid fa-clock mr-1"></i> In attesa
                                     </span>
                                 {% endif %}
+                                </span>
 
                                 {% if item.allow_refurbished %}
                                     <span class="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-medium bg-amber-500/15 text-amber-300 border border-amber-500/30" title="Accetta anche prodotti ricondizionati o usati">
@@ -188,12 +190,13 @@
                                             +{{ "%.2f"|format(item.best_price - item.target_price) }} € sopra la tua soglia
                                         </p>
                                     {% endif %}
-                                {% elif item.status == 'scraping' %}
+                                <div id="item-center-{{ item.id }}">
+                                {% if item.status == 'scraping' %}
                                     <div class="space-y-1">
                                         <p class="text-xs text-indigo-300 font-semibold flex items-center gap-1.5 animate-pulse">
                                             <i class="fa-solid fa-spinner fa-spin"></i> Scansione store in corso...
                                         </p>
-                                        <p class="text-[11px] text-slate-400">Sto confrontando Amazon e Boulanger...</p>
+                                        <p class="text-[11px] text-slate-400">Sto confrontando i negozi...</p>
                                     </div>
                                 {% elif item.status == 'queued' %}
                                     <div class="space-y-1">
@@ -207,6 +210,7 @@
                                 {% else %}
                                     <p class="text-sm text-slate-400 italic">Non ancora scansionato</p>
                                 {% endif %}
+                                </div>
                             </div>
                             {% if item.best_url %}
                                 <a href="{{ item.best_url }}" target="_blank" rel="noopener noreferrer" class="p-2.5 rounded-lg bg-indigo-600/30 hover:bg-indigo-600 text-indigo-200 hover:text-white transition-colors" title="Apri offerta">
@@ -216,7 +220,7 @@
                         </div>
 
                         <!-- Right: Action Buttons -->
-                        <div class="flex items-center space-x-2">
+                        <div id="item-actions-{{ item.id }}" class="flex items-center space-x-2">
                             {% if item.status == 'scraping' %}
                                 <button disabled class="inline-flex items-center px-3 py-2 rounded-xl text-xs font-semibold bg-indigo-600/10 text-indigo-400/60 border border-indigo-500/20 cursor-not-allowed">
                                     <i class="fa-solid fa-circle-notch fa-spin mr-1.5"></i> In corso...
@@ -670,14 +674,83 @@
         }
     }
 
-    // Auto-polling intelligente: ricarica solo se una scansione attiva viene completata e nessun modale è aperto
+    // Aggiorna dinamicamente lo stato visuale degli item in pagina senza attendere il reload
+    function updateDomFromStatus(data) {
+        if (!data) return;
+        const currentId = data.current_item_id;
+        const queuedIds = data.queued_item_ids || [];
+
+        // Aggiorna l'articolo attualmente sotto scansione
+        if (currentId) {
+            const badge = document.getElementById(`item-badge-${currentId}`);
+            if (badge) {
+                badge.innerHTML = `<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 animate-pulse"><i class="fa-solid fa-circle-notch fa-spin mr-1.5 text-indigo-400"></i> Scansione in corso...</span>`;
+            }
+            const center = document.getElementById(`item-center-${currentId}`);
+            if (center) {
+                center.innerHTML = `
+                    <div class="space-y-1">
+                        <p class="text-xs text-indigo-300 font-semibold flex items-center gap-1.5 animate-pulse">
+                            <i class="fa-solid fa-spinner fa-spin"></i> Scansione store in corso...
+                        </p>
+                        <p class="text-[11px] text-slate-400">${data.current_task || 'Sto confrontando i negozi...'}</p>
+                    </div>
+                `;
+            }
+            const btnContainer = document.getElementById(`item-actions-${currentId}`);
+            if (btnContainer) {
+                const btn = btnContainer.querySelector(`button[id^="scrape-btn-"]`) || btnContainer.querySelector(`button`);
+                if (btn) {
+                    btn.disabled = true;
+                    btn.className = 'inline-flex items-center px-3 py-2 rounded-xl text-xs font-semibold bg-indigo-600/10 text-indigo-400/60 border border-indigo-500/20 cursor-not-allowed';
+                    btn.innerHTML = '<i class="fa-solid fa-circle-notch fa-spin mr-1.5"></i> In corso...';
+                }
+            }
+        }
+
+        // Aggiorna gli articoli ancora in coda
+        for (const qId of queuedIds) {
+            const badge = document.getElementById(`item-badge-${qId}`);
+            if (badge) {
+                badge.innerHTML = `<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-500/20 text-amber-300 border border-amber-500/30 animate-pulse"><i class="fa-solid fa-clock mr-1.5 text-amber-400"></i> In coda per scansione...</span>`;
+            }
+            const center = document.getElementById(`item-center-${qId}`);
+            if (center) {
+                center.innerHTML = `
+                    <div class="space-y-1">
+                        <p class="text-xs text-amber-300 font-semibold flex items-center gap-1.5 animate-pulse">
+                            <i class="fa-solid fa-hourglass-half"></i> In attesa in coda...
+                        </p>
+                        <p class="text-[11px] text-slate-400">Verrà scansionato non appena la coda si libera...</p>
+                    </div>
+                `;
+            }
+            const btnContainer = document.getElementById(`item-actions-${qId}`);
+            if (btnContainer) {
+                const btn = btnContainer.querySelector(`button[id^="scrape-btn-"]`) || btnContainer.querySelector(`button`);
+                if (btn) {
+                    btn.disabled = true;
+                    btn.className = 'inline-flex items-center px-3 py-2 rounded-xl text-xs font-semibold bg-amber-600/10 text-amber-400/60 border border-amber-500/20 cursor-not-allowed';
+                    btn.innerHTML = '<i class="fa-solid fa-clock mr-1.5"></i> In coda...';
+                }
+            }
+        }
+    }
+
+    // Auto-polling intelligente: aggiorna il DOM in tempo reale e ricarica quando un item termina
     let isPollingStatus = false;
+    let lastActiveItemId = null;
+
     function checkAndPollScrapingStatus() {
         fetch('/api/status')
             .then(r => r.json())
             .then(st => {
-                if (st && (st.is_scraping || (st.queued_count && st.queued_count > 0)) && !isPollingStatus) {
-                    startStatusPolling();
+                if (st) {
+                    updateDomFromStatus(st);
+                    lastActiveItemId = st.current_item_id;
+                    if ((st.is_scraping || (st.queued_count && st.queued_count > 0)) && !isPollingStatus) {
+                        startStatusPolling();
+                    }
                 }
             })
             .catch(() => {});
@@ -693,6 +766,24 @@
                 const res = await fetch('/api/status');
                 const data = await res.json();
                 const isBusy = data && (data.is_scraping || (data.queued_count && data.queued_count > 0));
+
+                if (data) {
+                    updateDomFromStatus(data);
+
+                    // Se un articolo ha appena completato la scansione, ricarica subito per visualizzare i nuovi prezzi
+                    if (lastActiveItemId && lastActiveItemId !== data.current_item_id && !(data.queued_item_ids || []).includes(lastActiveItemId)) {
+                        const addModal = document.getElementById('addModal');
+                        const editModal = document.getElementById('editModal');
+                        const isModalOpen = (addModal && !addModal.classList.contains('hidden')) ||
+                                            (editModal && !editModal.classList.contains('hidden'));
+                        if (!isModalOpen) {
+                            window.location.reload();
+                            return;
+                        }
+                    }
+                    lastActiveItemId = data.current_item_id;
+                }
+
                 if (isBusy) {
                     wasScraping = true;
                 } else if (wasScraping) {
@@ -700,7 +791,6 @@
                     clearInterval(pollInterval);
                     isPollingStatus = false;
 
-                    // Non ricaricare se l'utente sta compilando un modulo
                     const addModal = document.getElementById('addModal');
                     const editModal = document.getElementById('editModal');
                     const isModalOpen = (addModal && !addModal.classList.contains('hidden')) ||
@@ -710,14 +800,13 @@
                         window.location.reload();
                     }
                 } else {
-                    // Non c'è alcuna scansione in corso, arresta il polling
                     clearInterval(pollInterval);
                     isPollingStatus = false;
                 }
             } catch (e) {
                 // Riprova al prossimo ciclo
             }
-        }, 3000);
+        }, 2000);
     }
 
     document.addEventListener('DOMContentLoaded', checkAndPollScrapingStatus);

@@ -59,6 +59,7 @@ def _worker_loop():
                     _is_scraping = True
                     _current_item_id = item_id
 
+                update_item_status(item_id, "scraping")
                 res = run_sync_scrape_item(item_id)
                 if on_complete and callable(on_complete):
                     try:
