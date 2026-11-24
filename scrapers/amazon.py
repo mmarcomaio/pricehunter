@@ -21,11 +21,6 @@ class AmazonScraper(BaseScraper):
         try:
             loc_slot = await page.query_selector("#nav-global-location-slot")
             if not loc_slot:
-                await page.goto(f"https://www.{self.domain}/", wait_until="domcontentloaded", timeout=12000)
-                await asyncio.sleep(0.5)
-                loc_slot = await page.wait_for_selector("#nav-global-location-slot", timeout=3000)
-
-            if not loc_slot:
                 return
 
             loc_text = await loc_slot.inner_text()
@@ -147,12 +142,9 @@ class AmazonScraper(BaseScraper):
         result["url"] = url
         
         try:
-            # Ensure domestic shipping location is active so Amazon returns domestic deals & vouchers
-            await self._ensure_domestic_location(page)
-
             await page.goto(url, wait_until="domcontentloaded", timeout=25000)
-            await asyncio.sleep(1.5)
-            
+            await asyncio.sleep(1.0)
+
             # Dismiss cookie banner
             try:
                 accept_cookies = await page.query_selector("#sp-cc-accept")
@@ -161,6 +153,9 @@ class AmazonScraper(BaseScraper):
                     await asyncio.sleep(0.5)
             except Exception:
                 pass
+
+            # Ensure domestic shipping location is active so Amazon returns domestic deals & vouchers
+            await self._ensure_domestic_location(page)
 
             page_title = await page.title()
             if "Robot Check" in page_title or "Captcha" in page_title:

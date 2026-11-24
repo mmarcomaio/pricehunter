@@ -98,9 +98,9 @@ def init_db():
         for key, val in default_settings:
             cursor.execute("INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)", (key, str(val)))
 
-        # Reset any leftover 'scraping' status from previous server restart/interruption
-        cursor.execute("UPDATE items SET status = 'pending' WHERE status = 'scraping' AND best_price IS NULL")
-        cursor.execute("UPDATE items SET status = 'active' WHERE status = 'scraping' AND best_price IS NOT NULL")
+        # Reset any leftover 'scraping' or 'queued' status from previous server restart/interruption
+        cursor.execute("UPDATE items SET status = 'pending' WHERE status IN ('scraping', 'queued') AND best_price IS NULL")
+        cursor.execute("UPDATE items SET status = 'active' WHERE status IN ('scraping', 'queued') AND best_price IS NOT NULL")
             
         conn.commit()
 
@@ -230,8 +230,8 @@ def toggle_item_store(item_id: int, store_id: str) -> dict:
 def cleanup_stale_scraping_status():
     with get_db() as conn:
         cursor = conn.cursor()
-        cursor.execute("UPDATE items SET status = 'pending' WHERE status = 'scraping' AND best_price IS NULL")
-        cursor.execute("UPDATE items SET status = 'active' WHERE status = 'scraping' AND best_price IS NOT NULL")
+        cursor.execute("UPDATE items SET status = 'pending' WHERE status IN ('scraping', 'queued') AND best_price IS NULL")
+        cursor.execute("UPDATE items SET status = 'active' WHERE status IN ('scraping', 'queued') AND best_price IS NOT NULL")
         conn.commit()
 
 # --- Items Operations ---

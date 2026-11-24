@@ -18,7 +18,10 @@ from database import (
     get_item_effective_stores, update_item_stores, toggle_item_store
 )
 from notifier import send_telegram_message, start_telegram_bot, restart_telegram_bot
-from scrapers.manager import run_sync_scrape_item, run_sync_scrape_all, get_scraping_status
+from scrapers.manager import (
+    run_sync_scrape_item, run_sync_scrape_all, get_scraping_status,
+    enqueue_item_scrape, enqueue_scrape_all
+)
 from scheduler import start_scheduler, update_scheduler_interval, get_scheduler_info, trigger_scheduled_job_now
 
 app = Flask(__name__)
@@ -96,9 +99,7 @@ def api_add_item():
     item_id = add_item(query, target_price, notes, allow_refurbished=allow_refurbished, status=init_status, enabled_stores=enabled_stores)
 
     if auto_scrape:
-        # Launch background scrape thread
-        thread = threading.Thread(target=run_sync_scrape_item, args=(item_id,), daemon=True)
-        thread.start()
+        enqueue_item_scrape(item_id)
 
     return jsonify({"success": True, "item_id": item_id})
 
@@ -172,21 +173,15 @@ def api_scrape_item(item_id):
     if not item:
         return jsonify({"success": False, "error": "Articolo non trovato"}), 404
 
-    # Run in background or synchronous?
-    # Because a user clicked "Scansiona", running synchronously in the request (timeout friendly)
-    # or launching a thread:
-    # Playwright takes ~15-20s for 6 stores. Synchronous with timeout allows returning fresh results immediately!
-    res = run_sync_scrape_item(item_id)
-    return jsonify(res)
+    enqueue_item_scrape(item_id)
+    return jsonify({"success": True, "message": "Scansione avviata o aggiunta alla coda!"})
 
 @app.route("/api/scrape-all", methods=["POST"])
 def api_scrape_all():
-    status = get_scraping_status()
-    if status["is_scraping"]:
-        return jsonify({"success": False, "error": "Una scansione è già in corso."}), 409
+    enqueued = enqueue_scrape_all()
+    if not enqueued:
+        return jsonify({"success": False, "error": "Una scansione è già in corso o in coda."}), 409
 
-    thread = threading.Thread(target=run_sync_scrape_all, daemon=True)
-    thread.start()
     return jsonify({"success": True, "message": "Scansione globale avviata in background!"})
 
 @app.route("/api/status")

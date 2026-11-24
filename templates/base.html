@@ -170,10 +170,14 @@
                     const ping = document.getElementById('crawler-ping');
                     const text = document.getElementById('crawler-status-text');
                     
-                    if (data.is_scraping) {
+                    if (data.is_scraping || (data.queued_count && data.queued_count > 0)) {
                         dot.className = "relative inline-flex rounded-full h-2 w-2 bg-amber-400";
                         ping.className = "animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-400 opacity-75";
-                        text.innerText = data.current_task || "Scansione...";
+                        let label = data.current_task || "Scansione...";
+                        if (data.queued_count && data.queued_count > 0) {
+                            label += ` (+${data.queued_count} in coda)`;
+                        }
+                        text.innerText = label;
                     } else {
                         dot.className = "relative inline-flex rounded-full h-2 w-2 bg-emerald-500";
                         ping.className = "animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75 hidden";

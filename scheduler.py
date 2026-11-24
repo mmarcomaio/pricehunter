@@ -2,7 +2,7 @@ import threading
 from datetime import datetime, timedelta
 from apscheduler.schedulers.background import BackgroundScheduler
 from database import get_setting, set_setting, get_latest_scrape_time
-from scrapers.manager import run_sync_scrape_all, get_scraping_status
+from scrapers.manager import enqueue_scrape_all, get_scraping_status
 
 scheduler = BackgroundScheduler(daemon=True)
 _scheduler_lock = threading.Lock()
@@ -34,8 +34,8 @@ def calculate_next_run_time(interval_minutes: int) -> datetime:
 
 def scheduled_job():
     status = get_scraping_status()
-    if status["is_scraping"]:
-        print("[Scheduler] Scansione già in corso, salto esecuzione schedulata.")
+    if status["is_scraping"] or status.get("queued_count", 0) > 0:
+        print("[Scheduler] Scansione già in corso o in coda, salto esecuzione schedulata.")
         return
     print("[Scheduler] Avvio controllo periodico programmato...")
     try:
@@ -43,8 +43,7 @@ def scheduled_job():
     except Exception as err:
         print(f"[Scheduler] Errore salvataggio timestamp ultima esecuzione: {err}")
 
-    thread = threading.Thread(target=run_sync_scrape_all, daemon=True)
-    thread.start()
+    enqueue_scrape_all()
 
 def start_scheduler():
     with _scheduler_lock:
@@ -125,8 +124,7 @@ def get_scheduler_info():
 
 def trigger_scheduled_job_now():
     """Manually triggers scheduled_job immediately in background."""
-    thread = threading.Thread(target=scheduled_job, daemon=True)
-    thread.start()
+    scheduled_job()
     return True
 
 def stop_scheduler():

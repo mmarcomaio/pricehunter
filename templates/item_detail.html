@@ -363,25 +363,53 @@
         }
     }
 
+    let isPollingDetailStatus = false;
+    function startDetailStatusPolling() {
+        if (isPollingDetailStatus) return;
+        isPollingDetailStatus = true;
+        let wasScraping = false;
+
+        const pollInterval = setInterval(async () => {
+            try {
+                const res = await fetch('/api/status');
+                const data = await res.json();
+                const isBusy = data && (data.is_scraping || (data.queued_count && data.queued_count > 0));
+                if (isBusy) {
+                    wasScraping = true;
+                } else if (wasScraping) {
+                    clearInterval(pollInterval);
+                    isPollingDetailStatus = false;
+                    window.location.reload();
+                } else {
+                    clearInterval(pollInterval);
+                    isPollingDetailStatus = false;
+                }
+            } catch (e) {
+                // Ignore network error on poll
+            }
+        }, 2000);
+    }
+
     async function scrapeCurrentItem(id) {
         const btn = document.getElementById('detail-scrape-btn');
         const orig = btn.innerHTML;
         btn.disabled = true;
-        btn.innerHTML = '<i class="fa-solid fa-circle-notch fa-spin mr-2"></i> Scansione...';
-        showToast('Scansione in corso per tutti gli store...', 'info');
+        btn.innerHTML = '<i class="fa-solid fa-circle-notch fa-spin mr-2"></i> In avvio...';
+        showToast('Avvio scansione o aggiunta alla coda...', 'info');
 
         try {
             const res = await fetch(`/api/items/${id}/scrape`, { method: 'POST' });
             const data = await res.json();
             if (res.ok && data.success) {
-                showToast('Scansione completata con successo!', 'success');
-                setTimeout(() => window.location.reload(), 1000);
+                showToast(data.message || 'Scansione avviata!', 'success');
+                startDetailStatusPolling();
             } else {
                 showToast(data.error || 'Errore durante la scansione', 'error');
+                btn.disabled = false;
+                btn.innerHTML = orig;
             }
         } catch (err) {
             showToast('Errore di connessione: ' + err, 'error');
-        } finally {
             btn.disabled = false;
             btn.innerHTML = orig;
         }

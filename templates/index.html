@@ -126,6 +126,10 @@
                                     <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 animate-pulse">
                                         <i class="fa-solid fa-circle-notch fa-spin mr-1.5 text-indigo-400"></i> Scansione in corso...
                                     </span>
+                                {% elif item.status == 'queued' %}
+                                    <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-500/20 text-amber-300 border border-amber-500/30 animate-pulse">
+                                        <i class="fa-solid fa-clock mr-1.5 text-amber-400"></i> In coda per scansione...
+                                    </span>
                                 {% elif item.status == 'not_found' %}
                                     <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-rose-500/10 text-rose-400 border border-rose-500/20">
                                         <i class="fa-solid fa-triangle-exclamation mr-1 text-[10px]"></i> Non trovato
@@ -191,6 +195,13 @@
                                         </p>
                                         <p class="text-[11px] text-slate-400">Sto confrontando Amazon e Boulanger...</p>
                                     </div>
+                                {% elif item.status == 'queued' %}
+                                    <div class="space-y-1">
+                                        <p class="text-xs text-amber-300 font-semibold flex items-center gap-1.5 animate-pulse">
+                                            <i class="fa-solid fa-hourglass-half"></i> In attesa in coda...
+                                        </p>
+                                        <p class="text-[11px] text-slate-400">Verrà scansionato non appena la coda si libera...</p>
+                                    </div>
                                 {% elif item.status == 'not_found' %}
                                     <p class="text-sm text-rose-400/90 italic">Nessun prodotto valido trovato</p>
                                 {% else %}
@@ -209,6 +220,10 @@
                             {% if item.status == 'scraping' %}
                                 <button disabled class="inline-flex items-center px-3 py-2 rounded-xl text-xs font-semibold bg-indigo-600/10 text-indigo-400/60 border border-indigo-500/20 cursor-not-allowed">
                                     <i class="fa-solid fa-circle-notch fa-spin mr-1.5"></i> In corso...
+                                </button>
+                            {% elif item.status == 'queued' %}
+                                <button disabled class="inline-flex items-center px-3 py-2 rounded-xl text-xs font-semibold bg-amber-600/10 text-amber-400/60 border border-amber-500/20 cursor-not-allowed">
+                                    <i class="fa-solid fa-clock mr-1.5"></i> In coda...
                                 </button>
                             {% else %}
                                 <button onclick="scrapeItem({{ item.id }})" id="scrape-btn-{{ item.id }}" class="inline-flex items-center px-3 py-2 rounded-xl text-xs font-semibold bg-indigo-600/20 hover:bg-indigo-600/40 text-indigo-300 border border-indigo-500/30 transition-all">
@@ -620,21 +635,22 @@
         const btn = document.getElementById(`scrape-btn-${id}`);
         const originalHtml = btn.innerHTML;
         btn.disabled = true;
-        btn.innerHTML = '<i class="fa-solid fa-circle-notch fa-spin mr-1.5"></i> Scansione...';
-        showToast('Avviata scansione multi-store...', 'info');
+        btn.innerHTML = '<i class="fa-solid fa-circle-notch fa-spin mr-1.5"></i> In avvio...';
+        showToast('Avvio scansione o aggiunta alla coda...', 'info');
 
         try {
             const res = await fetch(`/api/items/${id}/scrape`, { method: 'POST' });
             const data = await res.json();
             if (res.ok && data.success) {
-                showToast('Scansione completata!', 'success');
-                setTimeout(() => window.location.reload(), 1000);
+                showToast(data.message || 'Scansione avviata!', 'success');
+                startStatusPolling();
             } else {
                 showToast(data.error || 'Errore scansione', 'error');
+                btn.disabled = false;
+                btn.innerHTML = originalHtml;
             }
         } catch (err) {
             showToast('Errore di rete: ' + err, 'error');
-        } finally {
             btn.disabled = false;
             btn.innerHTML = originalHtml;
         }
@@ -660,7 +676,7 @@
         fetch('/api/status')
             .then(r => r.json())
             .then(st => {
-                if (st && st.is_scraping && !isPollingStatus) {
+                if (st && (st.is_scraping || (st.queued_count && st.queued_count > 0)) && !isPollingStatus) {
                     startStatusPolling();
                 }
             })
@@ -676,7 +692,8 @@
             try {
                 const res = await fetch('/api/status');
                 const data = await res.json();
-                if (data && data.is_scraping) {
+                const isBusy = data && (data.is_scraping || (data.queued_count && data.queued_count > 0));
+                if (isBusy) {
                     wasScraping = true;
                 } else if (wasScraping) {
                     // La scansione attiva si è conclusa!

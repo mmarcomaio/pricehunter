@@ -172,7 +172,7 @@ def parse_add_command(text: str) -> Tuple[Optional[str], Optional[float]]:
     return None, None
 
 def handle_telegram_scan_command(chat_id: str):
-    from scrapers.manager import get_scraping_status, run_sync_scrape_all
+    from scrapers.manager import get_scraping_status, enqueue_scrape_all
     from database import get_items
 
     status = get_scraping_status()
@@ -189,8 +189,7 @@ def handle_telegram_scan_command(chat_id: str):
         chat_id=chat_id
     )
 
-    def do_scan():
-        run_sync_scrape_all()
+    def on_scan_completed(_res=None):
         items = get_items(active_only=True)
         if not items:
             send_telegram_message("ℹ️ Nessun articolo attivo monitorato.", chat_id=chat_id)
@@ -212,7 +211,7 @@ def handle_telegram_scan_command(chat_id: str):
 
         send_telegram_message(summary, chat_id=chat_id)
 
-    threading.Thread(target=do_scan, daemon=True).start()
+    enqueue_scrape_all(on_complete=on_scan_completed)
 
 def handle_telegram_add_command(chat_id: str, text: str):
     query, target_price = parse_add_command(text)
@@ -230,7 +229,7 @@ def handle_telegram_add_command(chat_id: str, text: str):
         return
 
     from database import add_item, get_item
-    from scrapers.manager import run_sync_scrape_item
+    from scrapers.manager import enqueue_item_scrape
 
     item_id = add_item(query, target_price, notes="Aggiunto via Telegram Bot", allow_refurbished=0, status="scraping")
     send_telegram_message(
@@ -241,8 +240,7 @@ def handle_telegram_add_command(chat_id: str, text: str):
         chat_id=chat_id
     )
 
-    def do_single_scrape():
-        run_sync_scrape_item(item_id)
+    def on_single_scrape_completed(_res=None):
         fresh_item = get_item(item_id)
         if fresh_item and fresh_item.get("best_price"):
             best_p = fresh_item["best_price"]
@@ -270,7 +268,7 @@ def handle_telegram_add_command(chat_id: str, text: str):
                 chat_id=chat_id
             )
 
-    threading.Thread(target=do_single_scrape, daemon=True).start()
+    enqueue_item_scrape(item_id, on_complete=on_single_scrape_completed)
 
 def handle_telegram_list_command(chat_id: str):
     from database import get_items
