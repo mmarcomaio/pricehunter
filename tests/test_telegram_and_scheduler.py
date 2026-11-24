@@ -110,19 +110,23 @@ class TestTelegramAndScheduler(unittest.TestCase):
         self.assertTrue(1100 <= diff_recent <= 1300, "Recent scan must schedule remaining interval")
 
     def test_scheduler_info_structure(self):
-        start_scheduler()
-        info = get_scheduler_info()
-        self.assertIsInstance(info, dict)
-        self.assertTrue(info["is_running"])
-        self.assertIn("interval_minutes", info)
-        self.assertIn("next_run", info)
-        self.assertIn("last_run", info)
-        self.assertIsNotNone(info["next_run"])
+        from scheduler import stop_scheduler
+        try:
+            start_scheduler()
+            info = get_scheduler_info()
+            self.assertIsInstance(info, dict)
+            self.assertTrue(info["is_running"])
+            self.assertIn("interval_minutes", info)
+            self.assertIn("next_run", info)
+            self.assertIn("last_run", info)
+            self.assertIsNotNone(info["next_run"])
 
-        # Test updating interval
-        update_scheduler_interval(30)
-        updated_info = get_scheduler_info()
-        self.assertEqual(updated_info["interval_minutes"], 30)
+            # Test updating interval
+            update_scheduler_interval(30)
+            updated_info = get_scheduler_info()
+            self.assertEqual(updated_info["interval_minutes"], 30)
+        finally:
+            stop_scheduler()
 
 
 if __name__ == "__main__":

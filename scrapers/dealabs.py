@@ -48,6 +48,17 @@ class DealabsScraper(BaseScraper):
                 result["error_message"] = "Verifica Cloudflare richiesta da Dealabs"
                 return result
 
+            try:
+                await page.wait_for_selector(".thread-title a, strong.thread-title a, a[data-t='threadTitle'], article", timeout=5000)
+            except Exception:
+                pass
+
+            try:
+                await page.evaluate("window.scrollBy(0, 1000)")
+                await asyncio.sleep(0.5)
+            except Exception:
+                pass
+
             # Query deal links
             deal_links = await page.query_selector_all(".thread-title a, strong.thread-title a, a[data-t='threadTitle']")
             if not deal_links:
@@ -60,7 +71,7 @@ class DealabsScraper(BaseScraper):
             valid_candidates = []
             seen_urls = set()
 
-            for rank, link in enumerate(deal_links[:25]):
+            for rank, link in enumerate(deal_links[:35]):
                 title = (await link.inner_text()).strip()
                 item_href = (await link.get_attribute("href") or "").strip()
                 if item_href and not item_href.startswith("http"):

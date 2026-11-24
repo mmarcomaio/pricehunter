@@ -52,12 +52,15 @@ class AmazonScraper(BaseScraper):
                     await asyncio.sleep(1.5)
                     done = await page.query_selector("button[name='glowDoneButton']")
                     if done and await done.is_visible():
-                        await done.click()
                         try:
-                            await page.wait_for_load_state("domcontentloaded", timeout=6000)
+                            async with page.expect_navigation(wait_until="domcontentloaded", timeout=10000):
+                                await done.click()
                         except Exception:
-                            pass
-                        await asyncio.sleep(1.0)
+                            try:
+                                await done.click()
+                            except Exception:
+                                pass
+                            await asyncio.sleep(2.0)
         except Exception:
             pass
 
@@ -165,16 +168,38 @@ class AmazonScraper(BaseScraper):
             # Wait for search results or brand cards to appear in the DOM
             try:
                 await page.wait_for_selector(
-                    'div[data-component-type="s-search-result"], div[data-asin]:not([data-asin=""])',
+                    'div[data-component-type="s-search-result"]',
                     timeout=8000
                 )
             except Exception:
                 pass
 
-            items = await page.query_selector_all('div[data-component-type="s-search-result"], div[data-asin]:not([data-asin=""])')
-            if not items:
-                await asyncio.sleep(2.0)
-                items = await page.query_selector_all('div[data-component-type="s-search-result"], div[data-asin]:not([data-asin=""])')
+            # Scroll down smoothly to trigger lazy-loaded cards and offscreen prices
+            try:
+                await page.evaluate("window.scrollBy(0, 1200)")
+                await asyncio.sleep(0.6)
+                await page.evaluate("window.scrollBy(0, 1200)")
+                await asyncio.sleep(0.6)
+            except Exception:
+                pass
+
+            raw_items = await page.query_selector_all(
+                'div[data-component-type="s-search-result"], div[data-asin]:not([data-asin=""])'
+            )
+            items = []
+            seen_card_asins = set()
+            for it in raw_items:
+                asin = await it.get_attribute("data-asin") or ""
+                if asin and asin in seen_card_asins:
+                    continue
+                has_title = await it.query_selector("h2 a span, h2, .a-truncate-full, img[alt], a[aria-label]")
+                if not has_title:
+                    continue
+                if asin:
+                    seen_card_asins.add(asin)
+                items.append(it)
+                if len(seen_card_asins) >= 50:
+                    break
 
             if not items:
                 result["error_message"] = "Nessun prodotto trovato"
@@ -190,8 +215,6 @@ class AmazonScraper(BaseScraper):
                     if asin in seen_asins:
                         continue
                     seen_asins.add(asin)
-                if len(seen_asins) > 45:
-                    break
 
                 title_el = (
                     await item.query_selector("h2 a span, h2, .a-truncate-full") or

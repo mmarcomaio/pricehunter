@@ -52,6 +52,21 @@ class BoulangerScraper(BaseScraper):
             except Exception:
                 pass
 
+            # Wait for products to load and scroll to trigger lazy loading
+            try:
+                await page.wait_for_selector(
+                    ".product-list-item, article.product-item, div[data-product-id], .productTile",
+                    timeout=6000
+                )
+            except Exception:
+                pass
+
+            try:
+                await page.evaluate("window.scrollBy(0, 1000)")
+                await asyncio.sleep(0.5)
+            except Exception:
+                pass
+
             products = await page.query_selector_all(
                 ".product-list-item, article.product-item, div[data-product-id], .productTile, article"
             )
@@ -61,7 +76,7 @@ class BoulangerScraper(BaseScraper):
                 return result
 
             valid_candidates = []
-            for rank, prod in enumerate(products[:15]):
+            for rank, prod in enumerate(products[:35]):
                 # Brand
                 brand_el = await prod.query_selector(".brand, [class*='brand']")
                 brand_txt = await safe_text(brand_el)
