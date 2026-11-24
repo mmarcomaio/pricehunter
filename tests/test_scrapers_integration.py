@@ -370,6 +370,36 @@ class TestScrapersIntegration(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(res["price"], 1279.00)
         self.assertIn("iphone-18-pro-256", res["url"])
 
+    async def test_dealabs_relative_url_normalized_to_absolute(self):
+        """
+        Verify that Dealabs relative href (/bons-plans/sample-deal-123) is converted to
+        absolute URL (https://www.dealabs.com/bons-plans/sample-deal-123).
+        """
+        mock_html = """
+        <!DOCTYPE html>
+        <html>
+        <head><meta charset="utf-8"><title>Dealabs : samsung s26</title></head>
+        <body>
+            <div class="threadListCard thread-clickRoot">
+                <strong class="thread-title">
+                    <a href="/bons-plans/samsung-galaxy-s26-fe-128gb-3458466">Smartphone 6,7" Samsung Galaxy S26 FE 128Go</a>
+                </strong>
+                <span class="thread-price">299€</span>
+                <span class="text--color-greyShade">Dispo. chez Boulanger</span>
+            </div>
+        </body>
+        </html>
+        """
+        await self.page.route("**/*", self._mock_route(mock_html))
+
+        scraper = DealabsScraper()
+        res = await scraper.scrape("samsung s26", self.page, target_price=400.0)
+
+        self.assertTrue(res["available"])
+        self.assertEqual(res["price"], 299.0)
+        self.assertEqual(res["url"], "https://www.dealabs.com/bons-plans/samsung-galaxy-s26-fe-128gb-3458466")
+        self.assertTrue(res["url"].startswith("https://www.dealabs.com/"))
+
     async def test_dealabs_cloudflare_handling(self):
         """
         Verify that DealabsScraper gracefully handles Cloudflare verification challenge.

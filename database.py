@@ -101,6 +101,10 @@ def init_db():
         # Reset any leftover 'scraping' or 'queued' status from previous server restart/interruption
         cursor.execute("UPDATE items SET status = 'pending' WHERE status IN ('scraping', 'queued') AND best_price IS NULL")
         cursor.execute("UPDATE items SET status = 'active' WHERE status IN ('scraping', 'queued') AND best_price IS NOT NULL")
+
+        # Fix any relative Dealabs URLs from earlier crawler runs
+        cursor.execute("UPDATE items SET best_url = 'https://www.dealabs.com' || best_url WHERE best_url LIKE '/bons-plans/%'")
+        cursor.execute("UPDATE store_results SET url = 'https://www.dealabs.com' || url WHERE url LIKE '/bons-plans/%'")
             
         conn.commit()
 
@@ -315,6 +319,8 @@ def delete_item(item_id):
         conn.commit()
 
 def update_item_best_price(item_id, best_price, best_store, best_url, best_title, status="active"):
+    if best_url and best_url.startswith("/bons-plans/"):
+        best_url = f"https://www.dealabs.com{best_url}"
     with get_db() as conn:
         cursor = conn.cursor()
         cursor.execute(
@@ -347,6 +353,9 @@ def save_store_results(item_id, results):
     with get_db() as conn:
         cursor = conn.cursor()
         for r in results:
+            url_val = r.get("url")
+            if url_val and url_val.startswith("/bons-plans/"):
+                url_val = f"https://www.dealabs.com{url_val}"
             cursor.execute(
                 """INSERT INTO store_results 
                    (item_id, store, title, price, currency, url, image_url, available, error_message)
@@ -357,7 +366,7 @@ def save_store_results(item_id, results):
                     r.get("title"),
                     r.get("price"),
                     r.get("currency", "€"),
-                    r.get("url"),
+                    url_val,
                     r.get("image_url"),
                     1 if r.get("available", True) else 0,
                     r.get("error_message")

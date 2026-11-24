@@ -62,7 +62,12 @@ class DealabsScraper(BaseScraper):
 
             for rank, link in enumerate(deal_links[:25]):
                 title = (await link.inner_text()).strip()
-                item_href = await link.get_attribute("href") or ""
+                item_href = (await link.get_attribute("href") or "").strip()
+                if item_href and not item_href.startswith("http"):
+                    if not item_href.startswith("/"):
+                        item_href = f"/{item_href}"
+                    item_href = f"https://www.dealabs.com{item_href}"
+
                 if not title or not item_href or item_href in seen_urls:
                     continue
                 seen_urls.add(item_href)

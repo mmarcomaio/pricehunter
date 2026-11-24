@@ -7,10 +7,12 @@ from scrapers.manager import (
     _scraping_queue, _enqueued_items, _queue_lock
 )
 from app import app
+from scheduler import stop_scheduler
 
 
 class TestScrapingQueue(unittest.TestCase):
     def setUp(self):
+        stop_scheduler()
         self.test_item_ids = []
         self.client = app.test_client()
 
@@ -27,6 +29,14 @@ class TestScrapingQueue(unittest.TestCase):
                 pass
         with _queue_lock:
             _enqueued_items.clear()
+
+        # Wait until worker becomes completely idle
+        deadline = time.time() + 2.0
+        while time.time() < deadline:
+            st = get_scraping_status()
+            if not st["is_scraping"]:
+                break
+            time.sleep(0.05)
 
     def tearDown(self):
         # Drain queue while still patched so worker never runs unmocked Playwright
