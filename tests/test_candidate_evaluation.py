@@ -227,6 +227,47 @@ class TestCandidateEvaluation(unittest.TestCase):
         score_normal = evaluate_candidate(query, title, price=1150.0, target_price=target_price)
         self.assertGreater(score_normal, 0, "Item priced reasonably must be accepted")
 
+    def test_user_excluded_keywords_filter(self):
+        query = "samsung s25"
+
+        # Candidate with FE (standalone or suffix) must be disqualified when 'fe' is excluded
+        s25_fe = "Samsung Galaxy S25 FE 128GB Smartphone Android 5G"
+        self.assertEqual(
+            evaluate_candidate(query, s25_fe, price=529.0, excluded_keywords="fe"),
+            -1.0,
+            "S25 FE must be rejected when 'fe' is in excluded_keywords"
+        )
+
+        s25_fe_joined = "Samsung Galaxy S25FE 128GB JetBlack"
+        self.assertEqual(
+            evaluate_candidate(query, s25_fe_joined, price=529.0, excluded_keywords="fe"),
+            -1.0,
+            "S25FE joined must be rejected when 'fe' is in excluded_keywords"
+        )
+
+        s25_fe_dash = "Samsung Galaxy S25-FE 128GB JetBlack"
+        self.assertEqual(
+            evaluate_candidate(query, s25_fe_dash, price=529.0, excluded_keywords="fe"),
+            -1.0,
+            "S25-FE dashed must be rejected when 'fe' is in excluded_keywords"
+        )
+
+        # Standard S25 must be accepted
+        s25_standard = "Samsung Galaxy S25 128GB Blueblack"
+        self.assertGreater(
+            evaluate_candidate(query, s25_standard, price=595.0, excluded_keywords="fe"),
+            0,
+            "Standard S25 without 'fe' must be accepted"
+        )
+
+        # Multiple exclusions: 'fe plus ultra'
+        s25_plus = "Samsung Galaxy S25 Plus 256GB"
+        self.assertEqual(
+            evaluate_candidate(query, s25_plus, price=799.0, excluded_keywords="fe plus ultra"),
+            -1.0,
+            "S25 Plus must be rejected when 'plus' is in excluded_keywords"
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

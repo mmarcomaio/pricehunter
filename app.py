@@ -81,7 +81,7 @@ def api_add_item():
     data = request.get_json() or {}
     query = data.get("query", "").strip()
     target_price = data.get("target_price")
-    notes = data.get("notes", "").strip()
+    excluded_keywords = data.get("excluded_keywords", data.get("notes", "")).strip()
     allow_refurbished = 1 if data.get("allow_refurbished") else 0
     auto_scrape = data.get("auto_scrape", True)
 
@@ -96,7 +96,7 @@ def api_add_item():
 
     init_status = "scraping" if auto_scrape else "pending"
     enabled_stores = data.get("enabled_stores")
-    item_id = add_item(query, target_price, notes, allow_refurbished=allow_refurbished, status=init_status, enabled_stores=enabled_stores)
+    item_id = add_item(query, target_price, excluded_keywords=excluded_keywords, allow_refurbished=allow_refurbished, status=init_status, enabled_stores=enabled_stores)
 
     if auto_scrape:
         enqueue_item_scrape(item_id)
@@ -108,7 +108,7 @@ def api_update_item(item_id):
     data = request.get_json() or {}
     query = data.get("query", "").strip()
     target_price = data.get("target_price")
-    notes = data.get("notes", "").strip()
+    excluded_keywords = data.get("excluded_keywords", data.get("notes", "")).strip()
     allow_refurbished = 1 if data.get("allow_refurbished") else 0
     enabled_stores = data.get("enabled_stores")
 
@@ -121,7 +121,7 @@ def api_update_item(item_id):
     except (TypeError, ValueError):
         return jsonify({"success": False, "error": "Il prezzo soglia deve essere valido"}), 400
 
-    update_item(item_id, query, target_price, is_active=1, notes=notes, allow_refurbished=allow_refurbished, enabled_stores=enabled_stores)
+    update_item(item_id, query, target_price, is_active=1, excluded_keywords=excluded_keywords, allow_refurbished=allow_refurbished, enabled_stores=enabled_stores)
     return jsonify({"success": True})
 
 @app.route("/api/items/<int:item_id>/stores/toggle", methods=["POST"])

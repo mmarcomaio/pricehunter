@@ -41,8 +41,12 @@
                     </span>
                 {% endif %}
             </h1>
-            {% if item.notes %}
-                <p class="text-sm text-slate-400">{{ item.notes }}</p>
+            {% if item.excluded_keywords or item.notes %}
+                {% set ex = item.excluded_keywords or item.notes %}
+                <p class="text-xs text-rose-400/90 flex items-center gap-1.5 font-medium mt-1">
+                    <i class="fa-solid fa-ban text-[11px]"></i> Parole escluse:
+                    <span class="bg-rose-500/15 px-2 py-0.5 rounded-md border border-rose-500/30 font-mono text-xs text-rose-300">{{ ex }}</span>
+                </p>
             {% endif %}
         </div>
 

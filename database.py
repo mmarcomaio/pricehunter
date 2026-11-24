@@ -24,6 +24,7 @@ def init_db():
                 query TEXT NOT NULL,
                 target_price REAL NOT NULL,
                 notes TEXT,
+                excluded_keywords TEXT DEFAULT '',
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
                 last_scraped_at TIMESTAMP,
                 best_price REAL,
@@ -37,6 +38,12 @@ def init_db():
                 last_alert_at TIMESTAMP
             )
         """)
+        
+        # Migration: ensure excluded_keywords column exists
+        cursor.execute("PRAGMA table_info(items)")
+        item_cols = [col[1] for col in cursor.fetchall()]
+        if "excluded_keywords" not in item_cols:
+            cursor.execute("ALTER TABLE items ADD COLUMN excluded_keywords TEXT DEFAULT ''")
         
         # Check and migrate allow_refurbished and enabled_stores columns if table already exists
         cursor.execute("PRAGMA table_info(items)")
@@ -240,7 +247,9 @@ def cleanup_stale_scraping_status():
 
 # --- Items Operations ---
 
-def add_item(query, target_price, notes="", allow_refurbished=0, status="pending", enabled_stores=None):
+def add_item(query, target_price, excluded_keywords="", allow_refurbished=0, status="pending", enabled_stores=None, notes=None):
+    if notes is not None and not excluded_keywords:
+        excluded_keywords = notes
     with get_db() as conn:
         cursor = conn.cursor()
         stores_val = None
@@ -250,8 +259,9 @@ def add_item(query, target_price, notes="", allow_refurbished=0, status="pending
             else:
                 stores_val = str(enabled_stores).strip()
         cursor.execute(
-            "INSERT INTO items (query, target_price, notes, allow_refurbished, status, enabled_stores) VALUES (?, ?, ?, ?, ?, ?)",
-            (query.strip(), float(target_price), notes.strip(), 1 if allow_refurbished else 0, status, stores_val)
+            """INSERT INTO items (query, target_price, notes, excluded_keywords, allow_refurbished, status, enabled_stores) 
+               VALUES (?, ?, ?, ?, ?, ?, ?)""",
+            (query.strip(), float(target_price), excluded_keywords.strip(), excluded_keywords.strip(), 1 if allow_refurbished else 0, status, stores_val)
         )
         conn.commit()
         return cursor.lastrowid
@@ -288,7 +298,9 @@ def get_item(item_id):
         row = cursor.fetchone()
         return dict(row) if row else None
 
-def update_item(item_id, query, target_price, is_active=1, notes="", allow_refurbished=0, enabled_stores=None):
+def update_item(item_id, query, target_price, is_active=1, excluded_keywords="", allow_refurbished=0, enabled_stores=None, notes=None):
+    if notes is not None and not excluded_keywords:
+        excluded_keywords = notes
     with get_db() as conn:
         cursor = conn.cursor()
         stores_val = None
@@ -299,16 +311,16 @@ def update_item(item_id, query, target_price, is_active=1, notes="", allow_refur
                 stores_val = str(enabled_stores).strip() if enabled_stores else None
             cursor.execute(
                 """UPDATE items 
-                   SET query = ?, target_price = ?, is_active = ?, notes = ?, allow_refurbished = ?, enabled_stores = ?
+                   SET query = ?, target_price = ?, is_active = ?, notes = ?, excluded_keywords = ?, allow_refurbished = ?, enabled_stores = ?
                    WHERE id = ?""",
-                (query.strip(), float(target_price), int(is_active), notes.strip(), 1 if allow_refurbished else 0, stores_val, item_id)
+                (query.strip(), float(target_price), int(is_active), excluded_keywords.strip(), excluded_keywords.strip(), 1 if allow_refurbished else 0, stores_val, item_id)
             )
         else:
             cursor.execute(
                 """UPDATE items 
-                   SET query = ?, target_price = ?, is_active = ?, notes = ?, allow_refurbished = ?
+                   SET query = ?, target_price = ?, is_active = ?, notes = ?, excluded_keywords = ?, allow_refurbished = ?
                    WHERE id = ?""",
-                (query.strip(), float(target_price), int(is_active), notes.strip(), 1 if allow_refurbished else 0, item_id)
+                (query.strip(), float(target_price), int(is_active), excluded_keywords.strip(), excluded_keywords.strip(), 1 if allow_refurbished else 0, item_id)
             )
         conn.commit()
 

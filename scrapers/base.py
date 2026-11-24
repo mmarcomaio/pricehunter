@@ -174,18 +174,27 @@ def evaluate_candidate(
     target_price: Optional[float] = None,
     rank: int = 0,
     allow_refurbished: bool = False,
-    extra_text: str = ""
+    extra_text: str = "",
+    excluded_keywords: Optional[str] = None
 ) -> float:
     """
     Returns score > 0 if valid product match, or -1.0 if disqualified.
-    Enforces strict token matching, model letter validation, accessory filtering,
-    and excludes refurbished items if allow_refurbished is False.
+    Enforces user-defined keyword exclusions, strict token matching, model letter validation,
+    accessory filtering, and excludes refurbished items if allow_refurbished is False.
     """
     if not title or price is None or price <= 0:
         return -1.0
 
     title_lower = title.lower()
     query_lower = query.lower()
+
+    # 0. User-defined exclusion keywords check
+    if excluded_keywords:
+        ex_words = [w.strip().lower() for w in re.split(r'[\s,]+', str(excluded_keywords)) if w.strip()]
+        for kw in ex_words:
+            pattern = rf"\b{re.escape(kw)}\b|(?<=\d){re.escape(kw)}\b|\b{re.escape(kw)}(?=\d)"
+            if re.search(pattern, title_lower) or re.search(pattern, extra_text.lower()):
+                return -1.0  # Disqualified: matches user excluded keyword!
     
     # 1. Refurbished / Reconditioned filter (Multilingual)
     if not allow_refurbished:
@@ -279,6 +288,7 @@ class BaseScraper:
         query: str,
         page,
         target_price: Optional[float] = None,
-        allow_refurbished: bool = False
+        allow_refurbished: bool = False,
+        excluded_keywords: Optional[str] = None
     ) -> Dict[str, Any]:
         raise NotImplementedError

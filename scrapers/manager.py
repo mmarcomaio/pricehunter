@@ -221,9 +221,11 @@ class ScraperManager:
         query = item["query"]
         target_price = item.get("target_price")
         allow_refurbished = bool(item.get("allow_refurbished", 0))
+        excluded_keywords = (item.get("excluded_keywords") or item.get("notes") or "").strip()
         refurb_txt = " (Ricondizionato ammesso)" if allow_refurbished else " (Solo Nuovo)"
-        _current_task_info = f"Scansione per: '{query}'{refurb_txt}"
-        print(f"[Manager] Inizio scansione per articolo #{item_id}: '{query}' (Soglia: {target_price}€){refurb_txt}")
+        ex_txt = f" [Esclusioni: {excluded_keywords}]" if excluded_keywords else ""
+        _current_task_info = f"Scansione per: '{query}'{refurb_txt}{ex_txt}"
+        print(f"[Manager] Inizio scansione per articolo #{item_id}: '{query}' (Soglia: {target_price}€){refurb_txt}{ex_txt}")
 
         results = []
         effective_stores = set(get_item_effective_stores(item_id))
@@ -268,7 +270,8 @@ class ScraperManager:
                             query=query,
                             page=page,
                             target_price=target_price,
-                            allow_refurbished=allow_refurbished
+                            allow_refurbished=allow_refurbished,
+                            excluded_keywords=excluded_keywords
                         )
                         results.append(res)
                         print(f"[Manager]    Risultato {scraper.name}: Prezzo={res.get('price')}€, Disp={res.get('available')}, Titolo={str(res.get('title'))[:45]}")

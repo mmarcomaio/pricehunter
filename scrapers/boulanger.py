@@ -21,7 +21,8 @@ class BoulangerScraper(BaseScraper):
         query: str,
         page,
         target_price: Optional[float] = None,
-        allow_refurbished: bool = False
+        allow_refurbished: bool = False,
+        excluded_keywords: Optional[str] = None
     ) -> dict:
         result = {
             "store": self.name,
@@ -123,7 +124,8 @@ class BoulangerScraper(BaseScraper):
                         target_price=target_price,
                         rank=rank,
                         allow_refurbished=allow_refurbished,
-                        extra_text=badge_text
+                        extra_text=badge_text,
+                        excluded_keywords=excluded_keywords
                     )
                     if score > 0:
                         valid_candidates.append({

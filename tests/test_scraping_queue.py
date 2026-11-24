@@ -178,6 +178,31 @@ class TestScrapingQueue(unittest.TestCase):
         self.assertEqual(resp_detail.status_code, 200)
         self.assertIn(b"template test item", resp_detail.data)
 
+    def test_excluded_keywords_api_flow(self):
+        """Verify adding and updating an item with excluded_keywords via Flask API."""
+        resp = self.client.post("/api/items", json={
+            "query": "samsung s25",
+            "target_price": 500.0,
+            "excluded_keywords": "fe plus ultra",
+            "auto_scrape": False
+        })
+        self.assertEqual(resp.status_code, 200)
+        item_id = resp.get_json()["item_id"]
+        self.test_item_ids.append(item_id)
+
+        it = get_item(item_id)
+        self.assertEqual(it["excluded_keywords"], "fe plus ultra")
+
+        # Test updating excluded keywords via PUT
+        resp_update = self.client.put(f"/api/items/{item_id}", json={
+            "query": "samsung s25",
+            "target_price": 550.0,
+            "excluded_keywords": "fe"
+        })
+        self.assertEqual(resp_update.status_code, 200)
+        it_updated = get_item(item_id)
+        self.assertEqual(it_updated["excluded_keywords"], "fe")
+
 
 if __name__ == "__main__":
     unittest.main()

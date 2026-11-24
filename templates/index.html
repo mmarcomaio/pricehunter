@@ -153,8 +153,11 @@
                                 {% endif %}
                             </div>
 
-                            {% if item.notes %}
-                                <p class="text-xs text-slate-400">{{ item.notes }}</p>
+                            {% if item.excluded_keywords or item.notes %}
+                                {% set ex = item.excluded_keywords or item.notes %}
+                                <p class="text-xs text-rose-400/90 flex items-center gap-1 font-medium">
+                                    <i class="fa-solid fa-ban text-[10px]"></i> Esclude: <span class="bg-rose-500/10 px-1.5 py-0.5 rounded border border-rose-500/20 font-mono text-[11px] text-rose-300">{{ ex }}</span>
+                                </p>
                             {% endif %}
 
                             <div class="flex flex-wrap items-center gap-4 text-xs text-slate-400 pt-1">
@@ -235,7 +238,7 @@
                             <a href="/item/{{ item.id }}" class="inline-flex items-center px-3 py-2 rounded-xl text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition-all">
                                 <i class="fa-solid fa-chart-simple mr-1.5"></i> Store
                             </a>
-                            <button onclick="openEditModal({{ item.id }}, '{{ item.query|escape }}', {{ item.target_price }}, '{{ (item.notes or '')|escape }}', {{ item.allow_refurbished|default(0) }}, '{{ item.enabled_stores or '' }}')" class="p-2 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer" title="Modifica articolo e store">
+                            <button onclick="openEditModal({{ item.id }}, '{{ item.query|escape }}', {{ item.target_price }}, '{{ (item.excluded_keywords or item.notes or '')|escape }}', {{ item.allow_refurbished|default(0) }}, '{{ item.enabled_stores or '' }}')" class="p-2 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer" title="Modifica articolo e store">
                                 <i class="fa-solid fa-pen-to-square"></i>
                             </button>
                             <button onclick="deleteItem({{ item.id }}, '{{ item.query|escape }}')" class="p-2 rounded-xl text-slate-400 hover:text-rose-400 hover:bg-slate-800 transition-colors" title="Elimina">
@@ -297,8 +300,12 @@
             </div>
 
             <div>
-                <label class="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1.5">Note (Opzionale)</label>
-                <input type="text" id="addNotes" placeholder="Es. Versione USB-C, Colore Bianco..." class="w-full px-4 py-2 rounded-xl bg-slate-800/80 border border-slate-700 text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500 text-sm">
+                <label class="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1.5 flex items-center justify-between">
+                    <span>Parole da escludere (Opzionale)</span>
+                    <span class="text-[10px] text-rose-400 normal-case font-normal"><i class="fa-solid fa-ban mr-1"></i>Separate da spazio</span>
+                </label>
+                <input type="text" id="addExcludedKeywords" placeholder="Es. fe plus ultra (parole da scartare)" class="w-full px-4 py-2 rounded-xl bg-slate-800/80 border border-slate-700 text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500 text-sm">
+                <p class="text-[11px] text-slate-400 mt-1">I prodotti che contengono queste parole nel titolo verranno scartati (es. inserisci "fe" per escludere Samsung S25 FE).</p>
             </div>
 
             <!-- Selezione Store per questo Articolo -->
@@ -370,8 +377,12 @@
             </div>
 
             <div>
-                <label class="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1.5">Note</label>
-                <input type="text" id="editNotes" class="w-full px-4 py-2 rounded-xl bg-slate-800/80 border border-slate-700 text-white text-sm focus:outline-none focus:border-indigo-500">
+                <label class="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1.5 flex items-center justify-between">
+                    <span>Parole da escludere (Opzionale)</span>
+                    <span class="text-[10px] text-rose-400 normal-case font-normal"><i class="fa-solid fa-ban mr-1"></i>Separate da spazio</span>
+                </label>
+                <input type="text" id="editExcludedKeywords" placeholder="Es. fe plus ultra (parole da scartare)" class="w-full px-4 py-2 rounded-xl bg-slate-800/80 border border-slate-700 text-white text-sm focus:outline-none focus:border-indigo-500">
+                <p class="text-[11px] text-slate-400 mt-1">I prodotti che contengono queste parole nel titolo verranno scartati (es. inserisci "fe" per escludere Samsung S25 FE).</p>
             </div>
 
             <!-- Selezione Store per questo Articolo in Modifica -->
@@ -519,11 +530,11 @@
         document.getElementById('addModal').classList.add('hidden');
     }
 
-    function openEditModal(id, query, targetPrice, notes, allowRefurbished, enabledStores) {
+    function openEditModal(id, query, targetPrice, excludedKeywords, allowRefurbished, enabledStores) {
         document.getElementById('editItemId').value = id;
         document.getElementById('editQuery').value = query;
         document.getElementById('editTargetPrice').value = targetPrice;
-        document.getElementById('editNotes').value = notes;
+        document.getElementById('editExcludedKeywords').value = excludedKeywords || '';
         document.getElementById('editAllowRefurbished').checked = (allowRefurbished == 1 || allowRefurbished === true);
 
         const activeStores = enabledStores ? enabledStores.split(',').map(s => s.trim().toLowerCase()) : [];
@@ -549,7 +560,7 @@
 
         const query = document.getElementById('addQuery').value;
         const targetPrice = document.getElementById('addTargetPrice').value;
-        const notes = document.getElementById('addNotes').value;
+        const excludedKeywords = document.getElementById('addExcludedKeywords').value.trim();
         const allowRefurbished = document.getElementById('addAllowRefurbished').checked;
         const autoScrape = document.getElementById('addAutoScrape').checked;
         const checkedStores = Array.from(document.querySelectorAll('input[name="addItemStore"]:checked')).map(el => el.value);
@@ -561,7 +572,8 @@
                 body: JSON.stringify({
                     query: query,
                     target_price: parseFloat(targetPrice),
-                    notes: notes,
+                    excluded_keywords: excludedKeywords,
+                    notes: excludedKeywords,
                     allow_refurbished: allowRefurbished,
                     auto_scrape: autoScrape,
                     enabled_stores: checkedStores
@@ -588,7 +600,7 @@
         const id = document.getElementById('editItemId').value;
         const query = document.getElementById('editQuery').value;
         const targetPrice = document.getElementById('editTargetPrice').value;
-        const notes = document.getElementById('editNotes').value;
+        const excludedKeywords = document.getElementById('editExcludedKeywords').value.trim();
         const allowRefurbished = document.getElementById('editAllowRefurbished').checked;
         const checkedStores = Array.from(document.querySelectorAll('input[name="editItemStore"]:checked')).map(el => el.value);
 
@@ -599,7 +611,8 @@
                 body: JSON.stringify({
                     query: query,
                     target_price: parseFloat(targetPrice),
-                    notes: notes,
+                    excluded_keywords: excludedKeywords,
+                    notes: excludedKeywords,
                     allow_refurbished: allowRefurbished,
                     enabled_stores: checkedStores
                 })

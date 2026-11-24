@@ -13,7 +13,8 @@ class DealabsScraper(BaseScraper):
         query: str,
         page,
         target_price: Optional[float] = None,
-        allow_refurbished: bool = False
+        allow_refurbished: bool = False,
+        excluded_keywords: Optional[str] = None
     ) -> dict:
         result = {
             "store": self.name,
@@ -134,7 +135,8 @@ class DealabsScraper(BaseScraper):
                         price=price_val,
                         target_price=target_price,
                         rank=rank,
-                        allow_refurbished=allow_refurbished
+                        allow_refurbished=allow_refurbished,
+                        excluded_keywords=excluded_keywords
                     )
                     if score > 0:
                         candidate_title = title
