@@ -177,6 +177,57 @@ class TestTelegramAndScheduler(unittest.TestCase):
             self.assertEqual(res.status_code, 400)
             self.assertFalse(res.get_json()["success"])
 
+    def test_telegram_interactive_detail_and_list_commands(self):
+        from database import add_item, save_store_results, delete_item, set_setting
+        from notifier import handle_telegram_list_command, handle_telegram_detail_command, process_telegram_message
+        from unittest.mock import patch
+
+        item_id = add_item("interactive pixel test", 500.0, status="active")
+        save_store_results(item_id, [
+            {"store": "Dealabs", "title": "Pixel 11 Promo", "price": 429.0, "url": "https://www.dealabs.com/test", "available": True},
+            {"store": "Amazon.it", "title": "Google Pixel 11", "price": 649.0, "url": "https://www.amazon.it/test", "available": True},
+            {"store": "Amazon.fr", "title": "Google Pixel 11", "price": 650.0, "url": "https://www.amazon.fr/test", "available": True},
+            {"store": "Boulanger", "title": None, "price": None, "url": None, "available": False, "error_message": "Non trovato"}
+        ])
+
+        sent_messages = []
+        def fake_send(msg, chat_id=None):
+            sent_messages.append((msg, chat_id))
+            return True, None
+
+        set_setting("telegram_chat_id", "123456")
+
+        try:
+            with patch("notifier.send_telegram_message", side_effect=fake_send):
+                # 1. Test /list output contains /d_<id> command link
+                handle_telegram_list_command("123456")
+                self.assertTrue(len(sent_messages) > 0)
+                list_msg = sent_messages[-1][0]
+                self.assertIn(f"/d_{item_id}", list_msg)
+                self.assertIn("Mostra negozi", list_msg)
+
+                # 2. Test /d_<id> detail breakdown
+                handle_telegram_detail_command("123456", item_id)
+                detail_msg = sent_messages[-1][0]
+                self.assertIn("Confronto Negozi", detail_msg)
+                self.assertIn("Dealabs:", detail_msg)
+                self.assertIn("429.00 €", detail_msg)
+                self.assertIn("Amazon.it:", detail_msg)
+                self.assertIn("649.00 €", detail_msg)
+                self.assertIn(f"/s_{item_id}", detail_msg)
+
+                # 3. Test routing through process_telegram_message for /d_12
+                process_telegram_message({"chat": {"id": 123456}, "text": f"/d_{item_id}"})
+                routed_msg = sent_messages[-1][0]
+                self.assertIn("Confronto Negozi", routed_msg)
+
+                # 4. Test routing for /dettagli 12
+                process_telegram_message({"chat": {"id": 123456}, "text": f"/dettagli {item_id}"})
+                routed_msg2 = sent_messages[-1][0]
+                self.assertIn("Confronto Negozi", routed_msg2)
+        finally:
+            delete_item(item_id)
+
 
 if __name__ == "__main__":
     unittest.main()

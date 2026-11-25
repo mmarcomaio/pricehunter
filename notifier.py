@@ -289,33 +289,119 @@ def handle_telegram_list_command(chat_id: str):
 
     msg = f"📋 <b>Articoli Monitorati ({len(items)}):</b>\n\n"
     for it in items:
+        it_id = it["id"]
         p = it.get("best_price")
         target = it.get("target_price", 0)
         store = it.get("best_store") or "N/D"
         q_esc = html.escape(it["query"])
-        if p:
-            if p <= target:
-                msg += f"🔥 <b>{q_esc}</b>\n   Prezzo: <b>{p:.2f} €</b> ({html.escape(store)}) • Soglia: {target:.2f} €\n"
-            else:
-                msg += f"📦 <b>{q_esc}</b>\n   Prezzo: {p:.2f} € ({html.escape(store)}) • Soglia: {target:.2f} €\n"
-        else:
-            status_txt = "In scansione..." if it.get("status") == "scraping" else "Non ancora scansionato"
-            msg += f"⚪ <b>{q_esc}</b>\n   Stato: <i>{status_txt}</i> • Soglia: {target:.2f} €\n"
+        url = it.get("best_url")
 
+        if p:
+            emoji = "🔥" if p <= target else "📦"
+            msg += f"{emoji} <b>{q_esc}</b>\n"
+            msg += f"   Prezzo: <b>{p:.2f} €</b> ({html.escape(store)}) • Soglia: {target:.2f} €\n"
+        else:
+            status_txt = "In scansione..." if it.get("status") == "scraping" else ("In coda..." if it.get("status") == "queued" else "Non ancora scansionato")
+            msg += f"⚪ <b>{q_esc}</b>\n"
+            msg += f"   Stato: <i>{status_txt}</i> • Soglia: {target:.2f} €\n"
+
+        # Interactive command link: tapping /d_<id> opens full store comparison
+        msg += f"   👉 Mostra negozi: /d_{it_id}"
+        if url:
+            msg += f" • <a href=\"{html.escape(url)}\">Apri Offerta</a>"
+        msg += "\n\n"
+
+    msg += "💡 <i>Tocca <b>/d_ID</b> per vedere i prezzi di tutti i negozi o <b>/s</b> per scansionare.</i>"
     send_telegram_message(msg, chat_id=chat_id)
+
+def handle_telegram_detail_command(chat_id: str, item_id: int):
+    from database import get_item, get_latest_store_results
+    item = get_item(item_id)
+    if not item:
+        send_telegram_message(f"⚠️ Articolo #{item_id} non trovato.", chat_id=chat_id)
+        return
+
+    q_esc = html.escape(item["query"])
+    target = item.get("target_price", 0)
+    best_p = item.get("best_price")
+    best_store = item.get("best_store")
+    stores = get_latest_store_results(item_id)
+
+    msg = f"📊 <b>Confronto Negozi per '{q_esc}':</b>\n"
+    msg += f"🎯 <b>Soglia Alert:</b> {target:.2f} €\n"
+    if best_p:
+        msg += f"🏆 <b>Miglior Prezzo:</b> <b>{best_p:.2f} €</b> ({html.escape(best_store or 'N/D')})\n\n"
+    else:
+        msg += "⚪ <i>Nessun prezzo valido registrato al momento</i>\n\n"
+
+    available_stores = [s for s in stores if s.get("available") and s.get("price") is not None and s.get("price") > 0]
+    unavailable_stores = [s for s in stores if not (s.get("available") and s.get("price") is not None and s.get("price") > 0)]
+
+    if available_stores:
+        available_stores.sort(key=lambda x: x["price"])
+        msg += "🏪 <b>Prezzi Rilevati nei Negozi:</b>\n"
+        for s in available_stores:
+            p = s["price"]
+            s_name = html.escape(s["store"])
+            url = s.get("url")
+            title = s.get("title")
+            fire = "🔥 " if p <= target else "• "
+            msg += f"{fire}<b>{s_name}:</b> <b>{p:.2f} €</b>"
+            if url:
+                msg += f" • <a href=\"{html.escape(url)}\">👉 Apri Offerta</a>"
+            msg += "\n"
+            if title:
+                msg += f"   <i>{html.escape(str(title)[:60])}</i>\n"
+
+    if unavailable_stores:
+        msg += "\n⚪ <b>Altri Store:</b>\n"
+        for s in unavailable_stores:
+            s_name = html.escape(s["store"])
+            err = s.get("error_message") or "Non disponibile"
+            err_short = "Disabilitato" if "Disabilitato" in err else ("Non trovato" if "trovato" in err.lower() else err[:35])
+            msg += f"• {s_name}: <i>{html.escape(err_short)}</i>\n"
+
+    msg += f"\n🔄 <i>Riscansiona:</i> /s_{item_id}  |  📋 <i>Lista:</i> /list"
+    send_telegram_message(msg, chat_id=chat_id)
+
+def handle_telegram_single_scan_command(chat_id: str, item_id: int):
+    from database import get_item
+    from scrapers.manager import enqueue_item_scrape
+
+    item = get_item(item_id)
+    if not item:
+        send_telegram_message(f"⚠️ Articolo #{item_id} non trovato.", chat_id=chat_id)
+        return
+
+    q_esc = html.escape(item["query"])
+    send_telegram_message(
+        f"🔍 <b>Scansione avviata per '{q_esc}'</b>\nSto confrontando tutti gli store attivi...",
+        chat_id=chat_id
+    )
+
+    def on_single_scan_done(_res=None):
+        handle_telegram_detail_command(chat_id, item_id)
+
+    enqueue_item_scrape(item_id, on_complete=on_single_scan_done)
 
 def handle_telegram_help_command(chat_id: str):
     msg = (
         "🤖 <b>PriceHunter Bot - Comandi Disponibili:</b>\n\n"
+        "• <code>/list</code> oppure <code>/l</code>\n"
+        "  <i>Mostra tutti gli articoli monitorati con comando rapido /d_ID per i dettagli.</i>\n\n"
+        "• <code>/d_&lt;id&gt;</code> oppure <code>/dettagli &lt;id&gt;</code>\n"
+        "  <i>Mostra i prezzi di TUTTI i negozi per quell'articolo con link diretti.</i>\n"
+        "  <i>Es:</i> <code>/d_1</code>\n\n"
+        "• <code>/s_&lt;id&gt;</code>\n"
+        "  <i>Avvia subito la scansione per un singolo articolo.</i>\n"
+        "  <i>Es:</i> <code>/s_1</code>\n\n"
         "• <code>/s</code> oppure <code>/scan</code>\n"
-        "  <i>Avvia subito una scansione globale di tutti gli articoli monitorati.</i>\n\n"
+        "  <i>Avvia la scansione globale di tutti gli articoli monitorati.</i>\n\n"
         "• <code>/a &lt;nome&gt; &lt;soglia&gt;</code> oppure <code>/add</code>\n"
         "  <i>Aggiunge un nuovo articolo ed esegue subito la prima scansione.</i>\n"
         "  <i>Es:</i> <code>/a sonoff zigbee dongle p 21.00</code>\n\n"
-        "• <code>/list</code> oppure <code>/l</code>\n"
-        "  <i>Mostra tutti gli articoli e i migliori prezzi attuali.</i>\n\n"
         "• <code>/help</code>\n"
-        "  <i>Mostra questo messaggio di aiuto.</i>"
+        "  <i>Mostra questa guida all'uso del bot.</i>"
     )
     send_telegram_message(msg, chat_id=chat_id)
 
@@ -349,8 +435,22 @@ def process_telegram_message(message: dict):
 
     print(f"[Telegram Bot] Comando ricevuto da {chat_id}: '{clean_text}'")
 
-    # Route commands
-    if clean_lower in ("/s", "/scan", "/scansiona") or clean_lower.startswith(("/s ", "/scan ", "/scansiona ")):
+    # 1. Detail command e.g. /d_12 or /d 12 or /dettagli_12 or /dettagli 12 or /mostra 12
+    m_detail = re.match(r"^/(?:d|dettagli|dettaglio|m|mostra)(?:_|\s+)(\d+)$", clean_lower)
+    if m_detail:
+        item_id = int(m_detail.group(1))
+        handle_telegram_detail_command(chat_id, item_id)
+        return
+
+    # 2. Single item scan command e.g. /s_12 or /scan_12 or /scansiona 12 or /s 12
+    m_single_scan = re.match(r"^/(?:s|scan|scansiona)(?:_|\s+)(\d+)$", clean_lower)
+    if m_single_scan:
+        item_id = int(m_single_scan.group(1))
+        handle_telegram_single_scan_command(chat_id, item_id)
+        return
+
+    # 3. Global scan command
+    if clean_lower in ("/s", "/scan", "/scansiona"):
         handle_telegram_scan_command(chat_id)
     elif clean_lower.startswith(("/a ", "/a\n", "/add ", "/add\n", "/aggiungi ", "/aggiungi\n")):
         handle_telegram_add_command(chat_id, clean_text)
@@ -362,7 +462,7 @@ def process_telegram_message(message: dict):
         # Default unknown command feedback
         fallback_msg = (
             f"Comando non riconosciuto: <code>{html.escape(text[:30])}</code>\n\n"
-            f"Usa <code>/s</code> per scansionare, <code>/a &lt;nome&gt; &lt;soglia&gt;</code> per aggiungere un articolo, o <code>/help</code>."
+            f"Usa <code>/list</code> per vedere gli articoli, <code>/s</code> per scansionare, o <code>/help</code> per la guida."
         )
         send_telegram_message(fallback_msg, chat_id=chat_id)
 
