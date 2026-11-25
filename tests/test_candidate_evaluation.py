@@ -268,6 +268,23 @@ class TestCandidateEvaluation(unittest.TestCase):
             "S25 Plus must be rejected when 'plus' is in excluded_keywords"
         )
 
+    def test_device_bundled_with_accessory_clause(self):
+        query = "samsung a56"
+
+        # Device bundled with screen protector or case must be accepted
+        bundle_deal = 'Smartphone 6,7" Samsung A56 5G - RAM 8 Go, 128 Go, Noir, avec Vitre de Protection'
+        score = evaluate_candidate(query, bundle_deal, price=299.0, target_price=400.0)
+        self.assertGreater(score, 0, "Samsung A56 with bundled Vitre de Protection must be accepted!")
+
+        bundle_plus = 'Samsung Galaxy A56 5G 128 Go + Coque transparente'
+        score_plus = evaluate_candidate(query, bundle_plus, price=299.0, target_price=400.0)
+        self.assertGreater(score_plus, 0, "Samsung A56 with bundled Coque must be accepted!")
+
+        # Standalone screen protector or case must still be rejected
+        standalone_acc = 'Vitre de protection pour Samsung A56 5G'
+        score_acc = evaluate_candidate(query, standalone_acc, price=15.0, target_price=400.0)
+        self.assertEqual(score_acc, -1.0, "Standalone Vitre de protection must be rejected!")
+
 
 if __name__ == "__main__":
     unittest.main()

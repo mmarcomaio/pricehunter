@@ -241,10 +241,11 @@ def api_test_telegram():
 
 def init_app():
     init_db()
-    start_scheduler()
-    start_telegram_bot()
+    if os.getenv("TESTING") != "1":
+        start_scheduler()
+        start_telegram_bot()
 
-# Start background services unconditionally upon app load
+# Start background services unconditionally upon app load (unless under test)
 init_app()
 
 if __name__ == "__main__":

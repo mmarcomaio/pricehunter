@@ -17,7 +17,7 @@ UNWANTED_ACCESSORY_PATTERNS = [
     r"\b(chargeur|caricatore|ladeger[aä]t|charger|charging\s+dock|station\s+de\s+charge|ladestation)\b",
     r"\b(support|supporto|halterung|halter|handyhalter|stand|dock|mount|clip|grip)\b",
     r"\b(embouts?|gommini|ear\s*tips)\b",
-    r"\b(protection|pellicola|verre\s+tremp[eé]|panzerglas|screen\s+protector)\b",
+    r"\b(pellicola|verre\s+tremp[eé]|panzerglas|screen\s+protector|film\s+(?:de\s+)?protection|protection\s+(?:d['’]?|pour\s+)?(?:[eé]cran|verre|lentille|display|cam[eé]ra)|vitre\s+(?:de\s+)?protection)\b",
     r"\b(steckdose|prise|presa|smart\s*plug|relais)\b",
     r"\b(skin|autocollant|adesivo|sticker)\b",
     r"\b(ersatzakku|batteria\s+di\s+ricambio|batterie\s+de\s+remplacement|replacement\s+battery)\b",
@@ -206,8 +206,20 @@ def evaluate_candidate(
     
     # 2. Unwanted accessory / category check
     query_words = set(re.findall(r'[a-zA-Z0-9]+(?:\+[a-zA-Z0-9]+)*', query_lower))
+
+    # Check if the title has a bundled inclusion clause (e.g. "... avec Vitre de Protection", "+ coque", "con cover", "with screen protector")
+    # In bundled deals, the main device precedes the connector and must not be disqualified by the freebie accessory
+    inclusion_match = re.search(
+        r'(?:,\s*|\s+)(?:avec|\+|con|with|mit|et|and|e|und)\s+(?:une?\s+|un[’\']\s+|la\s+|il\s+|le\s+|del?l?[’\']?\s+)?(coque|cover|custodia|h[uü]lle|funda|case|etui|étui|chargeur|charger|caricatore|vitre|verre|pellicola|protection|screen\s*protector|c[aâ]ble|cavo).*$',
+        title_lower
+    )
+    if inclusion_match:
+        text_for_accessory_check = title_lower[:inclusion_match.start()].strip()
+    else:
+        text_for_accessory_check = title_lower
+
     for pattern in UNWANTED_ACCESSORY_PATTERNS:
-        match = re.search(pattern, title_lower)
+        match = re.search(pattern, text_for_accessory_check)
         if match:
             matched_word = match.group(0).lower()
             if not any(matched_word in qw or qw in matched_word for qw in query_words):
