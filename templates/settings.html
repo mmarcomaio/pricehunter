@@ -234,14 +234,17 @@
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(payload)
             });
-            const data = await res.json();
+            let data = {};
+            const rawText = await res.text();
+            try { data = JSON.parse(rawText); } catch (_) { data = { error: `Errore server (${res.status})` }; }
+
             if (res.ok && data.success) {
                 showToast('Impostazioni salvate con successo!', 'success');
             } else {
                 showToast(data.error || 'Errore nel salvataggio', 'error');
             }
         } catch (err) {
-            showToast('Errore di comunicazione: ' + err, 'error');
+            showToast('Errore di comunicazione: ' + (err.message || err), 'error');
         } finally {
             btn.disabled = false;
             btn.innerHTML = '<i class="fa-solid fa-floppy-disk mr-2"></i> Salva Impostazioni';
@@ -268,11 +271,8 @@
                 body: JSON.stringify({ token: token, chat_id: chat_id })
             });
             let data = {};
-            try {
-                data = await res.json();
-            } catch (jsonErr) {
-                data = { error: `Errore server (${res.status})` };
-            }
+            const rawText = await res.text();
+            try { data = JSON.parse(rawText); } catch (_) { data = { error: `Errore server (${res.status})` }; }
 
             if (res.ok && data.success) {
                 showToast('Messaggio inviato con successo su Telegram!', 'success');
@@ -280,7 +280,7 @@
                 showToast(data.error || 'Errore invio Telegram', 'error');
             }
         } catch (err) {
-            showToast('Errore di comunicazione: ' + err, 'error');
+            showToast('Errore di comunicazione: ' + (err.message || err), 'error');
         } finally {
             btn.disabled = false;
             btn.innerHTML = '<i class="fa-solid fa-paper-plane mr-2"></i> Invia Messaggio di Test';
@@ -293,14 +293,17 @@
         btn.innerHTML = '<i class="fa-solid fa-circle-notch fa-spin mr-1.5"></i> Avvio...';
         try {
             const res = await fetch('/api/scheduler/trigger', { method: 'POST' });
-            const data = await res.json();
+            let data = {};
+            const rawText = await res.text();
+            try { data = JSON.parse(rawText); } catch (_) { data = { error: `Errore server (${res.status})` }; }
+
             if (res.ok && data.success) {
                 showToast(data.message || 'Scansione programmata avviata!', 'success');
             } else {
                 showToast(data.error || 'Errore avvio scansione', 'error');
             }
         } catch (err) {
-            showToast('Errore di comunicazione: ' + err, 'error');
+            showToast('Errore di comunicazione: ' + (err.message || err), 'error');
         } finally {
             setTimeout(() => {
                 btn.disabled = false;
