@@ -91,6 +91,18 @@ Per arrestarlo:
 docker compose down
 ```
 
+### 3. Aggiornamento Immagine su Portainer.io tramite Tarball
+
+Se gestisci il container tramite interfaccia web **Portainer.io**:
+1. Esegui lo script dedicato dal tuo terminale:
+   ```bash
+   ./build_docker_tar.sh
+   ```
+   Lo script genera `pricehunter.tar.gz` e lo copia direttamente nella cartella `~/Downloads`.
+2. Apri Portainer (`http://IP_SERVER:9000`), vai su **Images** -> **Build an image**.
+3. Inserisci il nome tag `pricehunter:latest`, seleziona **Upload**, scegli `pricehunter.tar.gz` da Downloads e clicca **Build the image**.
+4. Vai su **Containers** -> seleziona **PriceHunter** -> premi **Recreate** per applicare la nuova versione.
+
 ---
 
 ## ⚙️ Avvio in Locale (senza Docker)
