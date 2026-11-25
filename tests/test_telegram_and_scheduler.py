@@ -157,6 +157,26 @@ class TestTelegramAndScheduler(unittest.TestCase):
                 os.environ.pop("TELEGRAM_BOT_LISTENER", None)
             stop_telegram_bot()
 
+    def test_api_test_telegram_endpoint(self):
+        from app import app
+        from unittest.mock import patch
+        client = app.test_client()
+
+        with patch("app.test_telegram_connection", return_value=(True, None)):
+            res = client.post("/api/telegram/test", json={"token": "fake_token", "chat_id": "12345"})
+            self.assertEqual(res.status_code, 200)
+            self.assertTrue(res.get_json()["success"])
+
+        with patch("app.test_telegram_connection", return_value=(False, "Unauthorized: bot token invalid")):
+            res = client.post("/api/telegram/test", json={"token": "bad_token", "chat_id": "12345"})
+            self.assertEqual(res.status_code, 400)
+            self.assertFalse(res.get_json()["success"])
+
+        with patch("app.get_setting", return_value=""):
+            res = client.post("/api/telegram/test", json={"token": "", "chat_id": ""})
+            self.assertEqual(res.status_code, 400)
+            self.assertFalse(res.get_json()["success"])
+
 
 if __name__ == "__main__":
     unittest.main()

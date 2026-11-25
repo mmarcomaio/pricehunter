@@ -267,14 +267,20 @@
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ token: token, chat_id: chat_id })
             });
-            const data = await res.json();
+            let data = {};
+            try {
+                data = await res.json();
+            } catch (jsonErr) {
+                data = { error: `Errore server (${res.status})` };
+            }
+
             if (res.ok && data.success) {
                 showToast('Messaggio inviato con successo su Telegram!', 'success');
             } else {
                 showToast(data.error || 'Errore invio Telegram', 'error');
             }
         } catch (err) {
-            showToast('Errore di rete: ' + err, 'error');
+            showToast('Errore di comunicazione: ' + err, 'error');
         } finally {
             btn.disabled = false;
             btn.innerHTML = '<i class="fa-solid fa-paper-plane mr-2"></i> Invia Messaggio di Test';

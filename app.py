@@ -17,7 +17,10 @@ from database import (
     AVAILABLE_STORES, get_global_enabled_stores, set_global_enabled_stores,
     get_item_effective_stores, update_item_stores, toggle_item_store
 )
-from notifier import send_telegram_message, start_telegram_bot, restart_telegram_bot
+from notifier import (
+    send_telegram_message, start_telegram_bot, restart_telegram_bot,
+    test_telegram_connection
+)
 from scrapers.manager import (
     run_sync_scrape_item, run_sync_scrape_all, get_scraping_status,
     enqueue_item_scrape, enqueue_scrape_all
