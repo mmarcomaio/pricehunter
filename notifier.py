@@ -306,12 +306,12 @@ def handle_telegram_list_command(chat_id: str):
             msg += f"   Stato: <i>{status_txt}</i> • Soglia: {target:.2f} €\n"
 
         # Interactive command link: tapping /d_<id> opens full store comparison
-        msg += f"   👉 Mostra negozi: /d_{it_id}"
+        msg += f"   👉 Mostra tutte le offerte: /d_{it_id}"
         if url:
             msg += f" • <a href=\"{html.escape(url)}\">Apri Offerta</a>"
         msg += "\n\n"
 
-    msg += "💡 <i>Tocca <b>/d_ID</b> per vedere i prezzi di tutti i negozi o <b>/s</b> per scansionare.</i>"
+    msg += "💡 <i>Tocca <b>/d_ID</b> per mostrare tutte le offerte o <b>/s</b> per scansionare.</i>"
     send_telegram_message(msg, chat_id=chat_id)
 
 def handle_telegram_detail_command(chat_id: str, item_id: int):

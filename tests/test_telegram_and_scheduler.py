@@ -204,7 +204,7 @@ class TestTelegramAndScheduler(unittest.TestCase):
                 self.assertTrue(len(sent_messages) > 0)
                 list_msg = sent_messages[-1][0]
                 self.assertIn(f"/d_{item_id}", list_msg)
-                self.assertIn("Mostra negozi", list_msg)
+                self.assertIn("Mostra tutte le offerte", list_msg)
 
                 # 2. Test /d_<id> detail breakdown
                 handle_telegram_detail_command("123456", item_id)
