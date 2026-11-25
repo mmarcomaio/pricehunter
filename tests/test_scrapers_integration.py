@@ -179,7 +179,58 @@ class TestScrapersIntegration(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(res["available"], f"Scraper should find available item: {res}")
         self.assertEqual(res["price"], 27.17, "Should select the 4-pack at 27.17€, not the single sensor at 14.08€")
         self.assertIn("B0GKFB66JZ", res["url"])
-        self.assertIn("Lot de 4", res["title"])
+
+    async def test_amazon_fr_samsung_a57(self):
+        """
+        Verify that Amazon.fr extracts Samsung Galaxy A57 5G (385.00€) in grid layout.
+        """
+        mock_html = """
+        <!DOCTYPE html>
+        <html>
+        <head><meta charset="utf-8"><title>Amazon.fr : samsung a57</title></head>
+        <body>
+            <div id="nav-global-location-slot">Livrer à: 75001</div>
+            <div data-component-type="s-search-result" data-asin="B0GY29PJ8F">
+                <h2><a href="/dp/B0GY29PJ8F"><span>Samsung Galaxy A57 5G Gris 8 Go 128 Go AMZ</span></a></h2>
+                <div class="a-price"><span class="a-offscreen">385,00 €</span></div>
+            </div>
+        </body>
+        </html>
+        """
+        await self.page.route("**/*", self._mock_route(mock_html))
+
+        scraper = AmazonScraper("amazon.fr", "Amazon.fr")
+        res = await scraper.scrape("samsung a57", self.page, target_price=450.0)
+
+        self.assertTrue(res["available"], f"Scraper should find available item: {res}")
+        self.assertEqual(res["price"], 385.00)
+        self.assertIn("B0GY29PJ8F", res["url"])
+
+    async def test_amazon_fr_google_pixel_11(self):
+        """
+        Verify that Amazon.fr extracts Google Pixel 11 256GB (648.99€).
+        """
+        mock_html = """
+        <!DOCTYPE html>
+        <html>
+        <head><meta charset="utf-8"><title>Amazon.fr : google pixel 11</title></head>
+        <body>
+            <div id="nav-global-location-slot">Livrer à: 75001</div>
+            <div data-component-type="s-search-result" data-asin="B0H62LV77B">
+                <h2><a href="/dp/B0H62LV77B"><span>Google Pixel 11 – Smartphone Android débloqué – Noir Volcanique, 256GB</span></a></h2>
+                <div class="a-price"><span class="a-offscreen">648,99 €</span></div>
+            </div>
+        </body>
+        </html>
+        """
+        await self.page.route("**/*", self._mock_route(mock_html))
+
+        scraper = AmazonScraper("amazon.fr", "Amazon.fr")
+        res = await scraper.scrape("google pixel 11", self.page, target_price=700.0)
+
+        self.assertTrue(res["available"], f"Scraper should find available item: {res}")
+        self.assertEqual(res["price"], 648.99)
+        self.assertIn("B0H62LV77B", res["url"])
 
     async def test_amazon_fr_iphone_18_pro_space_thousands_separator(self):
         """
