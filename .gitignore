@@ -31,3 +31,4 @@ data/
 # IDE & Editor configs
 .vscode/
 .idea/
+.playwright-mcp/

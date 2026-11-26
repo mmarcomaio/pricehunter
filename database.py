@@ -100,10 +100,19 @@ def init_db():
             ("telegram_enabled", os.getenv("TELEGRAM_ENABLED", "0")),
             ("scrape_interval_minutes", os.getenv("SCRAPE_INTERVAL_MINUTES", "60")),
             ("proxy_url", os.getenv("PROXY_URL", "")),
-            ("global_enabled_stores", "amazon.it,amazon.fr,amazon.es,amazon.de,boulanger.com,dealabs.com"),
+            ("global_enabled_stores", "amazon.it,amazon.fr,amazon.es,amazon.de,boulanger.com,dealabs.com,cdiscount.com"),
         ]
         for key, val in default_settings:
             cursor.execute("INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)", (key, str(val)))
+
+        # Migration: ensure cdiscount.com is present in global_enabled_stores
+        cursor.execute("SELECT value FROM settings WHERE key = 'global_enabled_stores'")
+        row = cursor.fetchone()
+        if row and row[0]:
+            curr_stores = [s.strip() for s in row[0].split(",") if s.strip()]
+            if "cdiscount.com" not in curr_stores:
+                curr_stores.append("cdiscount.com")
+                cursor.execute("UPDATE settings SET value = ? WHERE key = 'global_enabled_stores'", (",".join(curr_stores),))
 
         # Reset any leftover 'scraping' or 'queued' status from previous server restart/interruption
         cursor.execute("UPDATE items SET status = 'pending' WHERE status IN ('scraping', 'queued') AND best_price IS NULL")
@@ -124,6 +133,7 @@ AVAILABLE_STORES = [
     {"id": "amazon.de", "name": "Amazon.de", "domain": "amazon.de", "short": "DE", "group": "amazon"},
     {"id": "boulanger.com", "name": "Boulanger", "domain": "boulanger.com", "short": "BLG", "group": "other"},
     {"id": "dealabs.com", "name": "Dealabs", "domain": "dealabs.com", "short": "DL", "group": "other"},
+    {"id": "cdiscount.com", "name": "Cdiscount", "domain": "cdiscount.com", "short": "CD", "group": "other"},
 ]
 
 ALL_STORE_IDS = [s["id"] for s in AVAILABLE_STORES]

@@ -3,6 +3,7 @@ from playwright.async_api import async_playwright
 from scrapers.amazon import AmazonScraper
 from scrapers.dealabs import DealabsScraper
 from scrapers.boulanger import BoulangerScraper
+from scrapers.cdiscount import CdiscountScraper
 
 
 class TestScrapersIntegration(unittest.IsolatedAsyncioTestCase):
@@ -532,6 +533,86 @@ class TestScrapersIntegration(unittest.IsolatedAsyncioTestCase):
         res = await scraper.scrape("google pixel 11", self.page, target_price=700.0, allow_refurbished=False)
 
         self.assertFalse(res["available"], "Should reject reconditioned item when allow_refurbished=False")
+
+    # --- Cdiscount Integration Tests ---
+
+    async def test_cdiscount_samsung_s25_with_excluded_keywords(self):
+        """
+        Verify that CdiscountScraper extracts genuine Samsung S25 and respects excluded_keywords='fe'.
+        """
+        mock_html = """
+        <!DOCTYPE html>
+        <html>
+        <head><meta charset="utf-8"><title>Samsung s25 - Cdiscount</title></head>
+        <body>
+            <!-- Card 1: S25 FE at 347.50€ (must be rejected when 'fe' is excluded) -->
+            <a href="https://www.cdiscount.com/telephonie/samsung-galaxy-s25-fe-128go.html">
+                <article class="offerWrapper" data-e2e="offer-item">
+                    <h3 data-e2e="lplr-title">Version Internationale - SAMSUNG Galaxy S25 FE AI Smartphone 128Go</h3>
+                    <div class="price">347,50 €</div>
+                </article>
+            </a>
+            <!-- Card 2: genuine S25 at 386.98€ (must be chosen) -->
+            <a href="/telephonie/samsung-galaxy-s25-ai-smartphone-128-go.html">
+                <article class="offerWrapper" data-e2e="offer-item">
+                    <h3 data-e2e="lplr-title">Version Internationale - SAMSUNG Galaxy S25 AI Smartphone 128 Go Bleu nuit</h3>
+                    <div class="price">386,98 €</div>
+                    <img src="//www.cdiscount.com/pdt2/img.jpg">
+                </article>
+            </a>
+        </body>
+        </html>
+        """
+        await self.page.route("**/*", self._mock_route(mock_html))
+
+        scraper = CdiscountScraper()
+        res = await scraper.scrape("samsung s25", self.page, target_price=600.0, excluded_keywords="fe")
+
+        self.assertTrue(res["available"], f"CdiscountScraper should find available item: {res}")
+        self.assertEqual(res["price"], 386.98)
+        self.assertEqual(res["store"], "Cdiscount")
+        self.assertEqual(res["url"], "https://www.cdiscount.com/telephonie/samsung-galaxy-s25-ai-smartphone-128-go.html")
+        self.assertEqual(res["image_url"], "https://www.cdiscount.com/pdt2/img.jpg")
+        self.assertNotIn("FE", res["title"])
+
+    async def test_cdiscount_reconditionne_exclusion(self):
+        """
+        Verify that CdiscountScraper excludes reconditioned items when allow_refurbished=False.
+        """
+        mock_html = """
+        <!DOCTYPE html>
+        <html>
+        <head><meta charset="utf-8"><title>Samsung s25 - Cdiscount</title></head>
+        <body>
+            <a href="https://www.cdiscount.com/telephonie/samsung-galaxy-s25.html">
+                <article class="offerWrapper" data-e2e="offer-item">
+                    <h3 data-e2e="lplr-title">SAMSUNG Galaxy S25 128 Go Noir</h3>
+                    <div class="prdtEtat">Reconditionné Excellent état</div>
+                    <div class="price">299,00 €</div>
+                </article>
+            </a>
+        </body>
+        </html>
+        """
+        await self.page.route("**/*", self._mock_route(mock_html))
+
+        scraper = CdiscountScraper()
+        res = await scraper.scrape("samsung s25", self.page, target_price=500.0, allow_refurbished=False)
+
+        self.assertFalse(res["available"], "Should reject reconditioned item when allow_refurbished=False")
+
+    async def test_cdiscount_captcha_handling(self):
+        """
+        Verify that CdiscountScraper gracefully handles captcha / robot check.
+        """
+        mock_html = "<html><head><meta charset='utf-8'><title>Robot or human? Cdiscount</title></head><body>Vérification captcha</body></html>"
+        await self.page.route("**/*", self._mock_route(mock_html))
+
+        scraper = CdiscountScraper()
+        res = await scraper.scrape("samsung s25", self.page)
+
+        self.assertFalse(res["available"])
+        self.assertIn("captcha", res["error_message"].lower())
 
 
 if __name__ == "__main__":

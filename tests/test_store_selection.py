@@ -16,12 +16,13 @@ class TestStoreSelection(unittest.IsolatedAsyncioTestCase):
         set_global_enabled_stores(ALL_STORE_IDS)
 
     def test_global_enabled_stores_defaults(self):
-        """Verify default global enabled stores includes all 6 stores."""
+        """Verify default global enabled stores includes all 7 stores."""
         stores = get_global_enabled_stores()
-        self.assertEqual(len(stores), 6)
+        self.assertEqual(len(stores), 7)
         self.assertIn("amazon.it", stores)
         self.assertIn("amazon.fr", stores)
         self.assertIn("dealabs.com", stores)
+        self.assertIn("cdiscount.com", stores)
 
     def test_set_global_enabled_stores(self):
         """Verify updating global enabled stores filters invalid and persists."""

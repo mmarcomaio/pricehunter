@@ -1,4 +1,5 @@
 import os
+import sys
 import threading
 from dotenv import load_dotenv
 from flask import Flask, render_template, request, jsonify, redirect, url_for
@@ -241,7 +242,12 @@ def api_test_telegram():
 
 def init_app():
     init_db()
-    if os.getenv("TESTING") != "1":
+    is_test = (
+        os.getenv("TESTING") == "1"
+        or "unittest" in sys.modules
+        or any("test" in arg.lower() for arg in sys.argv)
+    )
+    if not is_test:
         start_scheduler()
         start_telegram_bot()
 

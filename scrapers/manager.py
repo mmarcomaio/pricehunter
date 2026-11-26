@@ -9,6 +9,7 @@ from playwright_stealth import Stealth
 from scrapers.amazon import AmazonScraper
 from scrapers.boulanger import BoulangerScraper
 from scrapers.dealabs import DealabsScraper
+from scrapers.cdiscount import CdiscountScraper
 from database import (
     get_item, get_items, save_store_results,
     update_item_best_price, update_item_status, get_setting,
@@ -155,6 +156,7 @@ class ScraperManager:
             AmazonScraper("amazon.de", "Amazon.de"),
             BoulangerScraper(),
             DealabsScraper(),
+            CdiscountScraper(),
         ]
         self.stealth = Stealth()
 
