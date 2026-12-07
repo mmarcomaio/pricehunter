@@ -285,6 +285,40 @@ class TestCandidateEvaluation(unittest.TestCase):
         score_acc = evaluate_candidate(query, standalone_acc, price=15.0, target_price=400.0)
         self.assertEqual(score_acc, -1.0, "Standalone Vitre de protection must be rejected!")
 
+    # --- Dotted Acronyms Normalization Tests (SOS vs S.O.S., USB vs U.S.B., TV vs T.V.) ---
+
+    def test_dotted_acronyms_matching(self):
+        # Query without dots, Title with dots (S.O.S.)
+        query = "Michelin SOS Grip Evolution"
+        title_with_dots = "MICHELIN - Chaussettes à neige - S.O.S. GRIP® EVOLUTION 9"
+        score = evaluate_candidate(query, title_with_dots, price=66.08)
+        self.assertGreater(score, 0, "Title with 'S.O.S.' must match query with 'SOS'")
+
+        # Query with dots, Title without dots
+        query_dots = "Michelin S.O.S. Grip Evolution"
+        title_no_dots = "MICHELIN - Chaussettes à neige - SOS GRIP EVOLUTION 9"
+        score_q_dots = evaluate_candidate(query_dots, title_no_dots, price=66.08)
+        self.assertGreater(score_q_dots, 0, "Query with 'S.O.S.' must match title with 'SOS'")
+
+        # Query with both dots
+        score_both_dots = evaluate_candidate(query_dots, title_with_dots, price=66.08)
+        self.assertGreater(score_both_dots, 0, "Query with 'S.O.S.' must match title with 'S.O.S.'")
+
+        # Query specifying size 9 must match size 9 and reject size 1
+        query_size_9 = "Michelin SOS Grip Evolution 9"
+        title_size_1 = "MICHELIN - Chaussettes à neige - S.O.S. GRIP® EVOLUTION 1"
+        self.assertGreater(evaluate_candidate(query_size_9, title_with_dots, price=66.08), 0)
+        self.assertEqual(evaluate_candidate(query_size_9, title_size_1, price=65.44), -1.0)
+
+        # U.S.B. and T.V. acronyms
+        query_usb = "dongle usb zigbee"
+        title_usb = "SONOFF Zigbee 3.0 U.S.B. Dongle Plus"
+        self.assertGreater(evaluate_candidate(query_usb, title_usb, price=20.0), 0)
+
+        query_tv = "smart tv 55"
+        title_tv = "Samsung Smart T.V. 55 pouces 4K"
+        self.assertGreater(evaluate_candidate(query_tv, title_tv, price=450.0), 0)
+
 
 if __name__ == "__main__":
     unittest.main()

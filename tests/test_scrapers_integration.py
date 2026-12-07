@@ -614,6 +614,71 @@ class TestScrapersIntegration(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(res["available"])
         self.assertIn("captcha", res["error_message"].lower())
 
+    async def test_cdiscount_michelin_sos_grip_evolution(self):
+        """
+        Verify that CdiscountScraper correctly finds Michelin SOS Grip Evolution,
+        matching 'S.O.S.' in title with 'SOS' in query, avoiding the strike-through
+        comparison price (Prix de comparaison 77,90 €), stripping review star noise,
+        and choosing the best available price (54.73 €).
+        """
+        mock_html = """
+        <!DOCTYPE html>
+        <html>
+        <head><meta charset="utf-8"><title>Michelin SOS Grip Evolution - Cdiscount</title></head>
+        <body>
+            <!-- Card 0: Michelin SOS Grip Evolution 9 at 66.08€ with review stars -->
+            <a href="//www.cdiscount.com/auto/equipement-auto/michelin-chaussettes-a-neige-s-o-s-grip-r-ev/f-133010206-mic3221320084199.html#mpos=1|mp">
+                <article class="offerWrapper" data-e2e="offer-item">
+                    <div class="titleReviews">
+                        <h3 data-e2e="lplr-title" class="title">MICHELIN - Chaussettes à neige - S.O.S. GRIP® EVOLUTION 9</h3>
+                        <div class="ratingStars"><span>5 / 5</span><span>5 avis</span></div>
+                    </div>
+                    <div class="priceAndAdd">
+                        <div data-e2e="lplr-price" class="price"><span>66,08 €</span></div>
+                    </div>
+                    <img src="//www.cdiscount.com/pdt2/1/9/9/img9.jpg">
+                </article>
+            </a>
+            <!-- Card 1: Michelin SOS Grip Evolution 3 at 54.73€ (best price) with comparison price 77.90€ -->
+            <a href="//www.cdiscount.com/auto/equipement-auto/michelin-chaussettes-a-neige-s-o-s-grip-r-ev/f-133010206-mic3221320084137.html#mpos=2|mp">
+                <article class="offerWrapper" data-e2e="offer-item">
+                    <div class="titleReviews">
+                        <h3 data-e2e="lplr-title" class="title">MICHELIN - Chaussettes à neige - S.O.S. GRIP® EVOLUTION 3</h3>
+                        <div class="ratingStars"><span>4,6 / 5</span><span>12 avis</span></div>
+                    </div>
+                    <div class="priceAndAdd">
+                        <div class="blockPrices">
+                            <div class="SecondaryPrice-label">Prix de comparaison</div>
+                            <div class="SecondaryPrice-price"><span>77,90 €</span></div>
+                            <div data-e2e="lplr-price" class="price"><span>54,73 €</span></div>
+                        </div>
+                    </div>
+                    <img src="//www.cdiscount.com/pdt2/1/3/7/img3.jpg">
+                </article>
+            </a>
+            <!-- Card 2: Irrelevant brand (SNO-PRO) that should not be matched -->
+            <a href="//www.cdiscount.com/auto/equipement-auto/sno-pro.html">
+                <article class="offerWrapper" data-e2e="offer-item">
+                    <h3 data-e2e="lplr-title">Chaussettes SNO-PRO essential XL</h3>
+                    <div data-e2e="lplr-price" class="price"><span>49,90 €</span></div>
+                </article>
+            </a>
+        </body>
+        </html>
+        """
+        await self.page.route("**/*", self._mock_route(mock_html))
+
+        scraper = CdiscountScraper()
+        res = await scraper.scrape("Michelin SOS Grip Evolution", self.page)
+
+        self.assertTrue(res["available"], f"Scraper should find available item: {res}")
+        self.assertEqual(res["price"], 54.73, "Should select lowest valid price 54.73€ and not comparison price 77.90€")
+        self.assertEqual(res["store"], "Cdiscount")
+        self.assertEqual(res["title"], "MICHELIN - Chaussettes à neige - S.O.S. GRIP® EVOLUTION 3")
+        self.assertEqual(res["image_url"], "https://www.cdiscount.com/pdt2/1/3/7/img3.jpg")
+        self.assertEqual(res["url"], "https://www.cdiscount.com/auto/equipement-auto/michelin-chaussettes-a-neige-s-o-s-grip-r-ev/f-133010206-mic3221320084137.html")
+        self.assertNotIn("#mpos", res["url"], "URL should strip anchor hash fragments")
+
 
 if __name__ == "__main__":
     unittest.main()

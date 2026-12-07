@@ -82,23 +82,34 @@ class CdiscountScraper(BaseScraper):
             seen_urls = set()
 
             for rank, card in enumerate(cards[:35]):
-                # Title
+                # Title (prioritize [data-e2e='lplr-title'] or h3/h2 over container with reviews)
                 title_el = (
-                    await card.query_selector("h3, h2, [data-e2e='lplr-title'], [class*='title'], [class*='Title']") or
-                    await card.query_selector("a[title]")
+                    await card.query_selector("[data-e2e='lplr-title']") or
+                    await card.query_selector("h3, h2") or
+                    await card.query_selector("a[title]") or
+                    await card.query_selector("[class*='title'], [class*='Title']")
                 )
                 title = ""
                 if title_el:
-                    title = (await title_el.inner_text()).strip()
+                    h_child = await title_el.query_selector("h3, h2, [data-e2e='lplr-title']")
+                    if h_child:
+                        title = (await h_child.inner_text()).strip()
+                    else:
+                        title = (await title_el.inner_text()).strip()
                     if not title:
                         title = (await title_el.get_attribute("title") or "").strip()
+                if "\n" in title:
+                    title = title.split("\n")[0].strip()
 
                 # Clean Title
                 clean_title = " ".join(title.split())
 
-                # Price
+                # Price (prioritize [data-e2e='lplr-price'] or .prdtPrice / .price over comparison price containers)
                 price_el = (
-                    await card.query_selector(".price, [class*='price'], [data-e2e='lplr-price'], .prdtPrice") or
+                    await card.query_selector("[data-e2e='lplr-price']") or
+                    await card.query_selector(".prdtPrice") or
+                    await card.query_selector(".price") or
+                    await card.query_selector("[class*='price']") or
                     await card.query_selector("span:has-text('€')")
                 )
                 price_val = None
@@ -112,7 +123,7 @@ class CdiscountScraper(BaseScraper):
                     return a ? a.getAttribute("href") : "";
                 }""")
                 if href:
-                    href = href.split("?")[0]
+                    href = href.split("?")[0].split("#")[0]
                     if href.startswith("//"):
                         href = f"https:{href}"
                     elif not href.startswith("http"):

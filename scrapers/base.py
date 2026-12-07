@@ -50,6 +50,20 @@ def is_refurbished_text(text: str) -> bool:
             return True
     return False
 
+def normalize_dotted_acronyms(text: str) -> str:
+    """
+    Normalizes dotted acronyms like 'S.O.S.', 's.o.s.', 'U.S.B.', 'T.V.'
+    into 'SOS', 'sos', 'USB', 'TV' so that queries and product titles match
+    regardless of whether periods are used between letters.
+    Also handles attached words like 'S.O.S.GRIP' -> 'SOS GRIP'.
+    """
+    if not text:
+        return text
+    # First handle cases like S.O.S.GRIP where a word immediately follows the trailing dot of an acronym
+    text = re.sub(r'\b((?:[a-zA-Z]\.){1,}[a-zA-Z])\.([a-zA-Z]{2,})\b', r'\1 \2', text)
+    # Then normalize dotted acronyms like S.O.S. or s.o.s into SOS or sos
+    return re.sub(r'\b(?:[a-zA-Z]\.){1,}[a-zA-Z]\.?(?=\s|[^\w.]|$)', lambda m: m.group(0).replace('.', ''), text)
+
 def get_synonym_group(word: str) -> set:
     w = word.lower()
     for key, syns in SYNONYMS.items():
@@ -185,14 +199,15 @@ def evaluate_candidate(
     if not title or price is None or price <= 0:
         return -1.0
 
-    title_lower = title.lower()
-    query_lower = query.lower()
+    title_lower = normalize_dotted_acronyms(title.lower())
+    query_lower = normalize_dotted_acronyms(query.lower())
 
     # 0. User-defined exclusion keywords check
     if excluded_keywords:
         ex_words = [w.strip().lower() for w in re.split(r'[\s,]+', str(excluded_keywords)) if w.strip()]
         for kw in ex_words:
-            pattern = rf"\b{re.escape(kw)}\b|(?<=\d){re.escape(kw)}\b|\b{re.escape(kw)}(?=\d)"
+            norm_kw = normalize_dotted_acronyms(kw)
+            pattern = rf"\b{re.escape(norm_kw)}\b|(?<=\d){re.escape(norm_kw)}\b|\b{re.escape(norm_kw)}(?=\d)"
             if re.search(pattern, title_lower) or re.search(pattern, extra_text.lower()):
                 return -1.0  # Disqualified: matches user excluded keyword!
     
